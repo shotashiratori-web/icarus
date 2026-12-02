@@ -89,6 +89,7 @@ export default function WorkInventoryScreen({ go }: Props) {
     setLoadProgress({ done: 0, total: files.length, failed: 0 });
     const loaded: Item[] = [];
     let failed = 0;
+    const failures: string[] = [];
     for (const file of files) {
       try {
         const { previewBase64, original } = await prepareWorkLogPhoto(file);
@@ -102,15 +103,20 @@ export default function WorkInventoryScreen({ go }: Props) {
           photoBase64: previewBase64, photoMimeType: 'image/jpeg', photoOriginal: original,
         });
         loaded.push(item);
-      } catch {
+      } catch (err) {
         failed += 1;
+        const reason = err instanceof Error ? err.message
+          : (err && typeof err === 'object' && 'message' in err) ? String((err as { message: unknown }).message)
+          : String(err);
+        console.error('[inventory] photo load failed', file.name, file.type, file.size, err);
+        failures.push(`・${file.name || '（名前なし）'}（${file.type || '形式不明'}・${(file.size / 1024 / 1024).toFixed(1)}MB）: ${reason}`);
       }
       setLoadProgress({ done: loaded.length + failed, total: files.length, failed });
     }
     setItems(loaded);
     setIndex(0);
     setPhase(loaded.length > 0 ? 'items' : 'common');
-    if (failed > 0) alert(`${failed} 枚の写真を読み込めませんでした`);
+    if (failed > 0) alert(`${failed} 枚の写真を読み込めませんでした\n${failures.join('\n')}`);
   };
 
   const current = items[index];
