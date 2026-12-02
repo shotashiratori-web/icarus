@@ -1,6 +1,6 @@
 // 作業ログの写真の準備（icarus_work_log_photo_r2_design.md）。新しい作業の画面と棚卸しモードで共用する。
 // 縮小 JPEG（プレビュー・原本を使えない時の代わり）と、原本（縮小・変換なし）を作る
-import { resizeToJpeg, readFileAsBase64, sha256Hex, getImageDimensions, extractExifDate, isHeicFile } from '../api/icarusApi';
+import { resizeToJpeg, readFileAsBase64, sha256Hex, getImageDimensions, extractExifDate, isHeicFile, convertHeicToJpeg } from '../api/icarusApi';
 import { WORK_LOG_PHOTO_R2_ENABLED } from '../config';
 import type { WorkLogPhotoOriginal } from '../db/localDB';
 
@@ -45,8 +45,19 @@ export interface PreparedWorkLogPhoto {
   original?: WorkLogPhotoOriginal;
 }
 
+// 縮小 JPEG を作る。HEIC はブラウザがそのまま開けない時（Mac・Windows の Chrome など）だけ JPEG に変換してから縮小する。
+// 変換した物は縮小 JPEG にだけ使い、原本は HEIC のまま（食材ログの RecordScreen と同じ）
+async function makePreview(file: File): Promise<string> {
+  try {
+    return await resizeToJpeg(file);
+  } catch (e) {
+    if (!isHeicFile(file)) throw e;
+    return resizeToJpeg(await convertHeicToJpeg(file));
+  }
+}
+
 export async function prepareWorkLogPhoto(file: File): Promise<PreparedWorkLogPhoto> {
-  const previewBase64 = await resizeToJpeg(file);
+  const previewBase64 = await makePreview(file);
   const original = WORK_LOG_PHOTO_R2_ENABLED ? await prepareOriginal(file, previewBase64) : undefined;
   return { previewBase64, original };
 }
