@@ -37,3 +37,27 @@ export function buildInventoryContent(common: InventoryCommon, item: InventoryIt
     .join('\n');
   return content || INVENTORY_CONTENT_FALLBACK;
 }
+
+// 製造日をボタンで選ぶ（年 → 月。月は任意）。値は「2025/10」「2025」「2022以前」の文字のまま内容に入る
+export const PRODUCED_ON_YEAR_COUNT = 4;
+
+export function producedOnYears(now: Date = new Date()): number[] {
+  const y = now.getFullYear();
+  return Array.from({ length: PRODUCED_ON_YEAR_COUNT }, (_, i) => y - i);
+}
+
+export function producedOnBeforeLabel(now: Date = new Date()): string {
+  return `${now.getFullYear() - PRODUCED_ON_YEAR_COUNT}以前`;
+}
+
+export function parseProducedOn(value: string): { year: number | null; month: number | null; before: boolean } {
+  const v = value.trim();
+  if (/^\d{4}以前$/.test(v)) return { year: null, month: null, before: true };
+  const m = v.match(/^(\d{4})(?:\/(\d{1,2}))?$/);
+  if (!m) return { year: null, month: null, before: false };
+  return { year: Number(m[1]), month: m[2] ? Number(m[2]) : null, before: false };
+}
+
+export function formatProducedOn(year: number, month: number | null): string {
+  return month ? `${year}/${month}` : String(year);
+}

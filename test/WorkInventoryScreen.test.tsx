@@ -166,4 +166,20 @@ describe('WorkInventoryScreen', () => {
       expect(store.size).toBe(1);
     });
   });
+
+  it('製造日: 年 → 月をボタンで選ぶと内容に入る。もう一度押すと外れる', async () => {
+    render(<WorkInventoryScreen go={vi.fn()} />);
+    await fillCommonAndSelect([file('a.jpg'), file('b.jpg')]);
+    setName('ナラタケ塩漬け');
+    const y = String(new Date().getFullYear() - 1);
+    expect(screen.queryByRole('radiogroup', { name: '製造月' })).toBeNull();
+    fireEvent.click(screen.getByRole('radio', { name: y }));
+    fireEvent.click(screen.getByRole('radio', { name: '10月' }));
+    fireEvent.click(screen.getByRole('radio', { name: '10月' }));
+    fireEvent.click(screen.getByRole('radio', { name: '9月' }));
+    fireEvent.click(screen.getByRole('button', { name: '次へ →' }));
+    await screen.findByText('2 / 2');
+    const saved = [...store.values()].find((d) => d.title === 'ナラタケ塩漬け')!;
+    expect(saved.content).toBe(`保存：冷蔵\n場所：冷蔵庫A・上段\n製造日：${y}/9`);
+  });
 });

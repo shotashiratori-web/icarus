@@ -7,7 +7,7 @@ import { submitWithFallback } from '../submission/orchestrator';
 import type { WorkLogSubmissionPayload } from '../submission/adapters/workLogAdapter';
 import { prepareWorkLogPhoto } from '../utils/workLogPhoto';
 import {
-  buildInventoryContent, type InventoryCommon, type InventoryItemFields, type OpenState, type StorageClass,
+  buildInventoryContent, producedOnYears, producedOnBeforeLabel, parseProducedOn, formatProducedOn, type InventoryCommon, type InventoryItemFields, type OpenState, type StorageClass,
 } from '../utils/inventoryContent';
 import type { Screen } from '../App';
 import HomeButton from '../components/HomeButton';
@@ -89,6 +89,43 @@ async function preUploadOriginal(
     const { key: _key, savedAt: _savedAt, ...rest } = latest;
     await saveWorkLogDraft({ ...rest, photoAssetId: assetId, photoOriginal: undefined });
   });
+}
+
+// 製造日: 年のボタン → 月のボタン（任意）。押した物をもう一度押すと外れる。分からなければ何も押さない
+function ProducedOnPicker({ value, onChange }: { value: string; onChange: (v: string) => void }) {
+  const years = producedOnYears();
+  const beforeLabel = producedOnBeforeLabel();
+  const { year, month, before } = parseProducedOn(value);
+  return (
+    <div className={styles.fieldLabel}>
+      製造日{value && <span className={own.producedOnValue}>{value}</span>}
+      <div className={own.choiceRow} role="radiogroup" aria-label="製造年">
+        {years.map((y) => (
+          <button
+            key={y} type="button" role="radio" aria-checked={year === y}
+            className={year === y ? own.choiceOn : own.choice}
+            onClick={() => onChange(year === y ? '' : formatProducedOn(y, month))}
+          >{y}</button>
+        ))}
+        <button
+          type="button" role="radio" aria-checked={before}
+          className={before ? own.choiceOn : own.choice}
+          onClick={() => onChange(before ? '' : beforeLabel)}
+        >それより前</button>
+      </div>
+      {year !== null && (
+        <div className={own.monthGrid} role="radiogroup" aria-label="製造月">
+          {Array.from({ length: 12 }, (_, i) => i + 1).map((m) => (
+            <button
+              key={m} type="button" role="radio" aria-checked={month === m} aria-label={`${m}月`}
+              className={month === m ? own.choiceOn : own.choice}
+              onClick={() => onChange(formatProducedOn(year, month === m ? null : m))}
+            >{m}</button>
+          ))}
+        </div>
+      )}
+    </div>
+  );
 }
 
 type Props = { go: (s: Screen) => void };
@@ -325,10 +362,7 @@ export default function WorkInventoryScreen({ go }: Props) {
             数量・残量
             <input type="text" className={styles.textInput} placeholder="例: 2瓶・約800g" value={current.quantity} onChange={(e) => setItemField('quantity', e.target.value)} />
           </label>
-          <label className={styles.fieldLabel}>
-            製造日
-            <input type="text" className={styles.textInput} placeholder="例: 2025/10（分からなければ空）" value={current.producedOn} onChange={(e) => setItemField('producedOn', e.target.value)} />
-          </label>
+          <ProducedOnPicker value={current.producedOn} onChange={(v) => setItemField('producedOn', v)} />
           <div className={styles.fieldLabel}>
             開封状態
             <div className={own.choiceRow} role="radiogroup" aria-label="開封状態">

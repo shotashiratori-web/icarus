@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { buildInventoryContent } from '../src/utils/inventoryContent';
+import { buildInventoryContent, producedOnYears, producedOnBeforeLabel, parseProducedOn, formatProducedOn } from '../src/utils/inventoryContent';
 
 // 棚卸しモード（icarus_work_log_inventory_mode_design.md）: 1 品の作業ログの「内容」
 const COMMON = { type: '加工研究', storageClass: '冷蔵' as const, location: '冷蔵庫A・上段', datetime: '2026-11-27T10:00' };
@@ -18,5 +18,23 @@ describe('buildInventoryContent', () => {
   });
   it('どれも空の時（品名だけで登録）は決まった文を入れる（内容は作業ログで必須）', () => {
     expect(buildInventoryContent({ ...COMMON, storageClass: '', location: ' ' }, EMPTY)).toBe('棚卸しで登録');
+  });
+});
+
+describe('製造日のボタン', () => {
+  const now = new Date(2026, 11, 3);
+  it('年は今年から 4 年分、それより前は「2022以前」', () => {
+    expect(producedOnYears(now)).toEqual([2026, 2025, 2024, 2023]);
+    expect(producedOnBeforeLabel(now)).toBe('2022以前');
+  });
+  it('年だけ・年と月を文字にする', () => {
+    expect(formatProducedOn(2025, null)).toBe('2025');
+    expect(formatProducedOn(2025, 10)).toBe('2025/10');
+  });
+  it('文字から年・月を読み戻す。読めない物は何も選ばれていない扱い', () => {
+    expect(parseProducedOn('2025/10')).toEqual({ year: 2025, month: 10, before: false });
+    expect(parseProducedOn('2025')).toEqual({ year: 2025, month: null, before: false });
+    expect(parseProducedOn('2022以前')).toEqual({ year: null, month: null, before: true });
+    expect(parseProducedOn('')).toEqual({ year: null, month: null, before: false });
   });
 });
