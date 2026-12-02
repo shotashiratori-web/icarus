@@ -1,4 +1,5 @@
 import { useRef, useState } from 'react';
+import { createUploadAndFinalizeAsset } from '../api/photoAssetApi';
 import { useAuth } from '../context/AuthContext';
 import { WORK_TYPE_OPTIONS, nowLocalDatetimeString, type WorkSubmitSuccess } from '../types/workLog';
 import { saveWorkLogDraft, loadWorkLogDraft, clearWorkLogDraft } from '../db/localDB';
@@ -54,6 +55,42 @@ async function updateDraft(item: Item, common: InventoryCommon): Promise<void> {
   });
 }
 
+// 同じ下書きへの書き込み（文字の項目の更新と、先に上げた原本の assetId の書き戻し）を 1 つずつ順に行う。
+// 同時に「読む → 書く」をすると、片方の書き込みがもう片方を上書きして消すため
+function makeDraftLock() {
+  const chains = new Map<string, Promise<unknown>>();
+  return <T,>(requestId: string, fn: () => Promise<T>): Promise<T> => {
+    const prev = chains.get(requestId) ?? Promise.resolve();
+    const next = prev.catch(() => undefined).then(fn);
+    chains.set(requestId, next.catch(() => undefined));
+    return next;
+  };
+}
+
+// 原本を先に R2 へ上げる（品名を入れている間に）。上げ終わったら assetId を下書きに書き戻し、原本は下書きから外す。
+// 送る時は workLogAdapter が assetId を見て上げ直さない。失敗しても何もしない（送る時に今まで通り上げる）
+async function preUploadOriginal(
+  requestId: string,
+  idToken: string,
+  withLock: <T>(id: string, fn: () => Promise<T>) => Promise<T>,
+): Promise<void> {
+  const draft = await loadWorkLogDraft(requestId);
+  const o = draft?.photoOriginal;
+  if (!draft || !o || draft.photoAssetId) return;
+  const assetId = await createUploadAndFinalizeAsset({
+    requestId: o.assetRequestId, fileHash: o.fileHash, originalFilename: o.fileName, mimeType: o.mimeType,
+    sizeBytes: o.sizeBytes, width: o.width ?? null, height: o.height ?? null, takenAt: o.takenAt ?? null,
+    exifGpsLat: null, exifGpsLng: null,
+  }, o.base64, idToken);
+  await withLock(requestId, async () => {
+    const latest = await loadWorkLogDraft(requestId);
+    // 外した写真（下書きが消えた）や、別の原本に替わった物には書き戻さない
+    if (!latest || latest.photoAssetId || latest.photoOriginal?.assetRequestId !== o.assetRequestId) return;
+    const { key: _key, savedAt: _savedAt, ...rest } = latest;
+    await saveWorkLogDraft({ ...rest, photoAssetId: assetId, photoOriginal: undefined });
+  });
+}
+
 type Props = { go: (s: Screen) => void };
 
 const commonSummary = (values: string[]) => values.map((v) => v.trim()).filter(Boolean).join('・');
@@ -70,6 +107,25 @@ export default function WorkInventoryScreen({ go }: Props) {
   const [results, setResults] = useState<Record<string, ItemResult>>({});
   const [sendIndex, setSendIndex] = useState(0);
   const fileInputRef = useRef<HTMLInputElement>(null);
+  const withLockRef = useRef(makeDraftLock());
+  const withLock = withLockRef.current;
+  const preUploadsRef = useRef(new Map<string, Promise<void>>());
+  const preUploadChainRef = useRef<Promise<void>>(Promise.resolve());
+  const [preUploaded, setPreUploaded] = useState<Record<string, boolean>>({});
+  const saveText = (item: Item) => withLock(item.requestId, () => updateDraft(item, common));
+
+  // 読み込んだ写真の原本を、裏で 1 枚ずつ順に R2 へ上げる（同時に上げない: iPhone のメモリと回線のため）
+  const startPreUploads = (list: Item[]) => {
+    if (!idToken) return;
+    const token = idToken;
+    for (const it of list) {
+      const p = preUploadChainRef.current.then(() => preUploadOriginal(it.requestId, token, withLock)
+        .then(() => setPreUploaded((m) => ({ ...m, [it.requestId]: true })))
+        .catch((e) => console.warn('[inventory] pre-upload failed; will upload on send', it.requestId, e)));
+      preUploadChainRef.current = p;
+      preUploadsRef.current.set(it.requestId, p);
+    }
+  };
 
   const commonErrors: string[] = [];
   if (!common.type) commonErrors.push('種別');
@@ -114,6 +170,7 @@ export default function WorkInventoryScreen({ go }: Props) {
       setLoadProgress({ done: loaded.length + failed, total: files.length, failed });
     }
     setItems(loaded);
+    startPreUploads(loaded);
     setIndex(0);
     setPhase(loaded.length > 0 ? 'items' : 'common');
     if (failed > 0) alert(`${failed} 枚の写真を読み込めませんでした\n${failures.join('\n')}`);
@@ -122,7 +179,7 @@ export default function WorkInventoryScreen({ go }: Props) {
   const current = items[index];
 
   const goTo = async (next: number) => {
-    if (current) await updateDraft(current, common).catch(() => undefined);
+    if (current) await saveText(current).catch(() => undefined);
     if (next >= items.length) { setPhase('confirm'); return; }
     setIndex(Math.max(0, next));
   };
@@ -130,7 +187,8 @@ export default function WorkInventoryScreen({ go }: Props) {
   const removeCurrent = async () => {
     if (!current) return;
     if (!window.confirm('この写真を外しますか？（登録しません）')) return;
-    await clearWorkLogDraft(current.requestId).catch(() => undefined);
+    const id = current.requestId;
+    await withLock(id, () => clearWorkLogDraft(id)).catch(() => undefined);
     const rest = items.filter((_, i) => i !== index);
     setItems(rest);
     if (rest.length === 0) { setPhase('common'); return; }
@@ -147,7 +205,9 @@ export default function WorkInventoryScreen({ go }: Props) {
     for (let i = 0; i < items.length; i++) {
       const it = items[i];
       setSendIndex(i);
-      await updateDraft(it, common).catch(() => undefined);
+      // 先に上げている途中なら、終わるのを待つ（同じ原本を 2 回上げない）
+      await preUploadsRef.current.get(it.requestId);
+      await saveText(it).catch(() => undefined);
       const outcome = await submitWithFallback<WorkLogSubmissionPayload, WorkSubmitSuccess | undefined>({
         entity: 'workLog',
         itemId: it.requestId,
@@ -306,9 +366,10 @@ export default function WorkInventoryScreen({ go }: Props) {
         {header('登録内容の確認', () => { setIndex(items.length - 1); setPhase('items'); })}
         <main className={styles.confirmMain}>
           <p className={own.commonLine}>{commonSummary([common.type, common.storageClass, common.location, common.datetime.replace('T', ' ')])}</p>
+          <p className={own.commonLine}>写真の先送り: {items.filter((it) => preUploaded[it.requestId]).length} / {items.length} 枚済み（残りは登録の時に送ります）</p>
           <ul className={own.confirmGrid}>
             {items.map((it, i) => (
-              <li key={it.requestId}>
+              <li key={it.requestId} data-preuploaded={preUploaded[it.requestId] ? 'yes' : 'no'}>
                 <button type="button" className={own.confirmItem} onClick={() => { setIndex(i); setPhase('items'); }}>
                   <img src={`data:image/jpeg;base64,${it.previewBase64}`} alt="" className={own.thumb} />
                   <span className={it.name.trim() ? own.thumbName : own.thumbMissing}>{it.name.trim() || '品名なし'}</span>

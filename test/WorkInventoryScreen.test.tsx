@@ -16,6 +16,9 @@ const { saveWorkLogDraft, loadWorkLogDraft, clearWorkLogDraft } = vi.hoisted(() 
 }));
 vi.mock('../src/db/localDB', () => ({ saveWorkLogDraft, loadWorkLogDraft, clearWorkLogDraft }));
 
+const { createUploadAndFinalizeAsset } = vi.hoisted(() => ({ createUploadAndFinalizeAsset: vi.fn() }));
+vi.mock('../src/api/photoAssetApi', () => ({ createUploadAndFinalizeAsset }));
+
 const { submitWithFallback } = vi.hoisted(() => ({ submitWithFallback: vi.fn() }));
 vi.mock('../src/submission/orchestrator', () => ({ submitWithFallback }));
 
@@ -47,6 +50,8 @@ describe('WorkInventoryScreen', () => {
       original: { assetRequestId: `asset-${f.name}`, base64: `ORIGINAL-${f.name}`, mimeType: 'image/jpeg', fileHash: 'h', sizeBytes: 1, fileName: f.name },
     }));
     vi.spyOn(window, 'confirm').mockReturnValue(true);
+    // 既定は先送り失敗（送る時に今まで通り上げる）。先送りのテストだけ成功にする
+    createUploadAndFinalizeAsset.mockReset().mockRejectedValue(new Error('offline'));
   });
 
   it('保存区分・保管場所は空のままでも写真を選べ、品名だけで下書きが揃う', async () => {
@@ -114,5 +119,51 @@ describe('WorkInventoryScreen', () => {
     expect(titles).toEqual(['ナラタケ塩漬け', '杏シロップ']);
     expect(submitWithFallback.mock.calls[0][0]).toMatchObject({ entity: 'workLog' });
     await waitFor(() => expect([...store.values()].map((d) => d.title).sort()).toEqual(['ナラタケ塩漬け', '杏シロップ'].sort()));
+  });
+
+  describe('原本の先送り（品名を入れている間に R2 へ）', () => {
+    it('読み込んだ写真の原本を 1 枚ずつ上げ、assetId を下書きに書き戻して原本を外す。文字の更新で消えない', async () => {
+      createUploadAndFinalizeAsset.mockImplementation(async (input: { requestId: string }) => `asset-of-${input.requestId}`);
+      render(<WorkInventoryScreen go={vi.fn()} />);
+      await fillCommonAndSelect([file('a.jpg'), file('b.jpg')]);
+      await waitFor(() => expect([...store.values()].every((d) => d.photoAssetId)).toBe(true));
+      expect(createUploadAndFinalizeAsset).toHaveBeenCalledTimes(2);
+      expect([...store.values()].map((d) => d.photoAssetId).sort()).toEqual(['asset-of-asset-a.jpg', 'asset-of-asset-b.jpg']);
+      expect([...store.values()].every((d) => d.photoOriginal === undefined)).toBe(true);
+      setName('ナラタケ塩漬け');
+      fireEvent.click(screen.getByRole('button', { name: '次へ →' }));
+      await screen.findByText('2 / 2');
+      const saved = [...store.values()].find((d) => d.title === 'ナラタケ塩漬け')!;
+      expect(saved.photoAssetId).toBe('asset-of-asset-a.jpg');
+    });
+
+    it('登録は、その写真の先送りが終わるのを待ってから送る', async () => {
+      let release!: () => void;
+      createUploadAndFinalizeAsset.mockImplementation((input: { requestId: string }) =>
+        new Promise((res) => { release = () => res(`asset-of-${input.requestId}`); }));
+      render(<WorkInventoryScreen go={vi.fn()} />);
+      await fillCommonAndSelect([file('a.jpg')]);
+      setName('杏シロップ');
+      fireEvent.click(screen.getByRole('button', { name: /確認/ }));
+      fireEvent.click(await screen.findByRole('button', { name: '1 件を登録' }));
+      await new Promise((r) => setTimeout(r, 20));
+      expect(submitWithFallback).not.toHaveBeenCalled();
+      release();
+      await waitFor(() => expect(submitWithFallback).toHaveBeenCalledTimes(1));
+      expect([...store.values()][0]).toMatchObject({ title: '杏シロップ', photoAssetId: 'asset-of-asset-a.jpg' });
+    });
+
+    it('先送り中に外した写真の下書きは、書き戻しで復活しない', async () => {
+      let release!: () => void;
+      createUploadAndFinalizeAsset.mockImplementation((input: { requestId: string }) =>
+        new Promise((res) => { release = () => res(`asset-of-${input.requestId}`); }));
+      render(<WorkInventoryScreen go={vi.fn()} />);
+      await fillCommonAndSelect([file('a.jpg'), file('b.jpg')]);
+      fireEvent.click(screen.getByRole('button', { name: 'この写真を外す' }));
+      await waitFor(() => expect(store.size).toBe(1));
+      release();
+      await new Promise((r) => setTimeout(r, 20));
+      expect(store.size).toBe(1);
+    });
   });
 });
