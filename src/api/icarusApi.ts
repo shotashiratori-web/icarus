@@ -199,12 +199,22 @@ export function isHeicFile(file: File): boolean {
     || type === 'image/heic' || type === 'image/heif';
 }
 
-// heic2any（WASM同梱）は実際にHEICファイルに遭遇したときだけ読み込む
+// HEIC → JPEG（WASM 同梱のため、実際に HEIC ファイルに遭遇したときだけ読み込む）。
+// 先に heic-to（新しい libheif）を使う。heic2any 0.0.4 は古い libheif で、新しい iPhone の HEIC の一部を
+// 「ERR_LIBHEIF format not supported」で読めない（2026-12-02、PC の Chrome で棚卸しモードの写真）。
+// heic-to が失敗した時だけ、これまで本番で使ってきた heic2any を試す
 export async function convertHeicToJpeg(file: File): Promise<File> {
-  const { default: heic2any } = await import('heic2any');
-  const result = await heic2any({ blob: file, toType: 'image/jpeg', quality: 0.9 });
-  const blob = Array.isArray(result) ? result[0] : result;
   const jpegName = file.name.replace(/\.(heic|heif)$/i, '.jpg');
+  let blob: Blob;
+  try {
+    const { heicTo } = await import('heic-to');
+    blob = await heicTo({ blob: file, type: 'image/jpeg', quality: 0.9 });
+  } catch (heicToError) {
+    console.warn('[heic] heic-to failed, trying heic2any', heicToError);
+    const { default: heic2any } = await import('heic2any');
+    const result = await heic2any({ blob: file, toType: 'image/jpeg', quality: 0.9 });
+    blob = Array.isArray(result) ? result[0] : result;
+  }
   return new File([blob], jpegName, { type: 'image/jpeg' });
 }
 
