@@ -95,4 +95,19 @@ describe('WorkFormScreen: send()のoutcome分岐', () => {
     expect(screen.getByText('内容を修正する')).toBeInTheDocument();
     expect(screen.queryByText('この端末に保存しました')).not.toBeInTheDocument();
   });
+
+  it('レシピ欄: 内容が空でもレシピがあれば送れて、確認画面ではつなげた形で見える', async () => {
+    submitWithFallback.mockResolvedValue({ ok: true, result: { status: 'success', workId: '20260912-001', row: 2, photoUrl: '' } });
+    render(<WorkFormScreen go={vi.fn()} mode="append" workId="20260912-001" workTitle="塩麹" />);
+    const next = await screen.findByRole('button', { name: '確認へ →' });
+    expect(next).toBeDisabled();
+    expect(screen.getByText('未入力: 内容かレシピ')).toBeInTheDocument();
+    fireEvent.change(screen.getByPlaceholderText(/材料・分量・手順など/), { target: { value: '米麹 500g' } });
+    expect(next).not.toBeDisabled();
+    fireEvent.click(next);
+    expect(await screen.findByText(/【レシピ】/)).toBeInTheDocument();
+    fireEvent.click(await screen.findByRole('button', { name: '送信する' }));
+    expect(await screen.findByText('送信完了')).toBeInTheDocument();
+    expect(saveWorkLogDraft).toHaveBeenCalledWith(expect.objectContaining({ content: '', recipe: '米麹 500g' }));
+  });
 });

@@ -36,6 +36,7 @@ export interface WorkLogDraft {
   title?: string;
   type?: string;
   content: string;
+  recipe?: string; // レシピ欄。送る時に content の後ろへつなげる（composeWorkContent）
   datetime: string;
   photoBase64?: string; // 縮小 JPEG（プレビュー用。原本を使わない時はこれを送る）
   photoMimeType?: 'image/jpeg';

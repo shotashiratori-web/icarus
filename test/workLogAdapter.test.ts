@@ -121,6 +121,16 @@ describe('workLogAdapter.submit', () => {
     expect(result).toEqual({ status: 'success', workId: '20260912-001', row: 2, photoUrl: '' });
   });
 
+  it('レシピ欄は【レシピ】見出しで内容の後ろにつなげて送る', async () => {
+    loadWorkLogDraft.mockResolvedValue({ ...DRAFT_CREATE, recipe: '米麹 500g\n塩 150g' });
+    submitWork.mockResolvedValue({ status: 'success', workId: '20260912-001', row: 2, photoUrl: '' });
+
+    const adapter = await getAdapter();
+    await adapter.submit({ requestId: 'req-1' }, 'token');
+
+    expect(submitWork.mock.calls[0][0].content).toBe('内容\n\n【レシピ】\n米麹 500g\n塩 150g');
+  });
+
   it('appendの場合はtitle/typeを送らずworkIdを送る', async () => {
     loadWorkLogDraft.mockResolvedValue({
       ...DRAFT_CREATE, mode: 'append' as const, workId: '20260912-001', title: undefined, type: undefined,
