@@ -25,7 +25,7 @@ vi.mock('../src/submission/orchestrator', () => ({ submitWithFallback }));
 
 async function fillAndGoToConfirm() {
   fireEvent.change(screen.getByPlaceholderText('例: 山ぶどう酵母起こし'), { target: { value: 'テスト作業' } });
-  fireEvent.change(screen.getByRole('combobox'), { target: { value: '加工研究' } });
+  fireEvent.change(screen.getAllByRole('combobox')[0], { target: { value: '加工研究' } });
   fireEvent.change(screen.getByPlaceholderText('観察・作業内容など'), { target: { value: '内容テキスト' } });
   fireEvent.click(await screen.findByRole('button', { name: '確認へ →' }));
   fireEvent.click(await screen.findByRole('button', { name: '送信する' }));
@@ -96,18 +96,26 @@ describe('WorkFormScreen: send()のoutcome分岐', () => {
     expect(screen.queryByText('この端末に保存しました')).not.toBeInTheDocument();
   });
 
-  it('レシピ欄: 内容が空でもレシピがあれば送れて、確認画面ではつなげた形で見える', async () => {
+  it('レシピ欄: 内容が空でも材料があれば送れて、確認画面ではつなげた形で見える', async () => {
     submitWithFallback.mockResolvedValue({ ok: true, result: { status: 'success', workId: '20260912-001', row: 2, photoUrl: '' } });
-    render(<WorkFormScreen go={vi.fn()} mode="append" workId="20260912-001" workTitle="塩麹" />);
+    render(<WorkFormScreen go={vi.fn()} mode="create" />);
+    fireEvent.change(screen.getByPlaceholderText('例: 山ぶどう酵母起こし'), { target: { value: '塩麹' } });
+    fireEvent.change(screen.getAllByRole('combobox')[0], { target: { value: '加工研究' } });
     const next = await screen.findByRole('button', { name: '確認へ →' });
     expect(next).toBeDisabled();
     expect(screen.getByText('未入力: 内容かレシピ')).toBeInTheDocument();
-    fireEvent.change(screen.getByPlaceholderText(/材料・分量・手順など/), { target: { value: '米麹 500g' } });
+    fireEvent.change(screen.getByLabelText('材料 1'), { target: { value: '米麹' } });
+    fireEvent.change(screen.getByLabelText('分量 1'), { target: { value: '５００' } });
+    fireEvent.click(screen.getByRole('button', { name: '×2' }));
+    expect(screen.getByLabelText('分量 1')).toHaveValue('1000');
+    fireEvent.change(screen.getByLabelText('手順 1'), { target: { value: '混ぜる' } });
     expect(next).not.toBeDisabled();
     fireEvent.click(next);
-    expect(await screen.findByText(/【レシピ】/)).toBeInTheDocument();
+    expect(await screen.findByText(/【レシピ】\s*材料\s*・米麹 1000g\s*手順\s*1\. 混ぜる/)).toBeInTheDocument();
     fireEvent.click(await screen.findByRole('button', { name: '送信する' }));
     expect(await screen.findByText('送信完了')).toBeInTheDocument();
-    expect(saveWorkLogDraft).toHaveBeenCalledWith(expect.objectContaining({ content: '', recipe: '米麹 500g' }));
+    expect(saveWorkLogDraft).toHaveBeenCalledWith(expect.objectContaining({
+      content: '', recipeData: expect.objectContaining({ ingredients: [{ name: '米麹', amount: '1000', unit: 'g' }] }),
+    }));
   });
 });

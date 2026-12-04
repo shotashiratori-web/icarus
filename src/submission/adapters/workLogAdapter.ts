@@ -4,7 +4,7 @@ import { loadWorkLogDraft, clearWorkLogDraft, saveWorkLogDraft } from '../../db/
 import { registerAdapter } from '../registry';
 import { mapWorkLogError } from '../errorMapping';
 import type { WorkSubmitSuccess } from '../../types/workLog';
-import { composeWorkContent } from '../../utils/recipeContent';
+import { composeWorkContent, formatRecipe } from '../../utils/recipeContent';
 
 // Work Log Submission Framework Final Design。payloadはidentityのみ——写真Base64を含む
 // 実データはwork_log_draft（keyは`work:${requestId}`、Draft Identity Fix）に1箇所だけ持ち、
@@ -53,7 +53,7 @@ registerAdapter<WorkLogSubmissionPayload, WorkSubmitSuccess | undefined>({
       workId: draft.mode === 'append' ? draft.workId : undefined,
       title: draft.mode === 'create' ? draft.title : undefined,
       type: draft.mode === 'create' ? draft.type : undefined,
-      content: composeWorkContent(draft.content, draft.recipe),
+      content: composeWorkContent(draft.content, draft.recipeData ? formatRecipe(draft.recipeData) : draft.recipe),
       datetime: new Date(draft.datetime).toISOString(),
       photoBase64: photoAssetId ? undefined : draft.photoBase64,
       photoMimeType: photoAssetId ? undefined : draft.photoMimeType,

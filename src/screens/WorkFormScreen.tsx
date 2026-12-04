@@ -7,7 +7,8 @@ import { submitWithFallback } from '../submission/orchestrator';
 import type { WorkLogSubmissionPayload } from '../submission/adapters/workLogAdapter';
 import type { Screen } from '../App';
 import HomeButton from '../components/HomeButton';
-import { composeWorkContent } from '../utils/recipeContent';
+import { composeWorkContent, emptyRecipe, formatRecipe, parseRecipe, recipeIsEmpty, rememberIngredientNames, type RecipeData } from '../utils/recipeContent';
+import RecipeEditor from '../components/RecipeEditor';
 import styles from './WorkFormScreen.module.css';
 
 type Phase = 'form' | 'confirm' | 'sending' | 'complete';
@@ -39,7 +40,7 @@ export default function WorkFormScreen({ go, mode, workId, workTitle, draftReque
   const [title, setTitle] = useState('');
   const [type, setType] = useState('');
   const [content, setContent] = useState('');
-  const [recipe, setRecipe] = useState('');
+  const [recipe, setRecipe] = useState<RecipeData>(() => emptyRecipe());
   const [datetime, setDatetime] = useState(() => nowLocalDatetimeString());
   const [photoBase64, setPhotoBase64] = useState<string | undefined>(undefined);
   const [photoOriginal, setPhotoOriginal] = useState<WorkLogPhotoOriginal | undefined>(undefined);
@@ -67,7 +68,7 @@ export default function WorkFormScreen({ go, mode, workId, workTitle, draftReque
       setTitle(draft.title ?? '');
       setType(draft.type ?? '');
       setContent(draft.content);
-      setRecipe(draft.recipe ?? '');
+      setRecipe(draft.recipeData ?? (draft.recipe ? parseRecipe(draft.recipe) : emptyRecipe()));
       setDatetime(draft.datetime);
       setCaption(draft.caption ?? '');
       if (draft.photoBase64) {
@@ -84,9 +85,9 @@ export default function WorkFormScreen({ go, mode, workId, workTitle, draftReque
   // sending/complete中は保存しない（送信結果の確定待ち・完了画面のUI状態を上書きしないため）
   useEffect(() => {
     if (phase === 'sending' || phase === 'complete') return;
-    if (!title && !content && !recipe && !photoBase64 && !caption && type === '') return; // 空のまま保存しない
+    if (!title && !content && recipeIsEmpty(recipe) && !photoBase64 && !caption && type === '') return; // 空のまま保存しない
     void saveWorkLogDraft({
-      requestId, mode, workId, title, type, content, recipe, datetime,
+      requestId, mode, workId, title, type, content, recipeData: recipe, datetime,
       photoBase64, photoMimeType: photoBase64 ? 'image/jpeg' : undefined, caption, photoOriginal,
     }).catch(() => {
       // quota超過等でも無視（送信前に再入力できる）
@@ -122,7 +123,7 @@ export default function WorkFormScreen({ go, mode, workId, workTitle, draftReque
   const errors: string[] = [];
   if (mode === 'create' && !title.trim()) errors.push('タイトル');
   if (mode === 'create' && !type) errors.push('種別');
-  if (!content.trim() && !recipe.trim()) errors.push('内容かレシピ');
+  if (!content.trim() && recipeIsEmpty(recipe)) errors.push('内容かレシピ');
   if (!datetime.trim()) errors.push('日時');
   const canProceed = errors.length === 0;
 
@@ -133,10 +134,11 @@ export default function WorkFormScreen({ go, mode, workId, workTitle, draftReque
       return;
     }
     setPhase('sending');
+    rememberIngredientNames(recipe);
 
     // adapterが読むdraftを、送信直前の最新値で確実に確定させる（autosave effectとの競合を避ける保険）
     await saveWorkLogDraft({
-      requestId, mode, workId, title, type, content, recipe, datetime,
+      requestId, mode, workId, title, type, content, recipeData: recipe, datetime,
       photoBase64, photoMimeType: photoBase64 ? 'image/jpeg' : undefined, caption, photoOriginal,
     }).catch(() => {});
 
@@ -161,7 +163,7 @@ export default function WorkFormScreen({ go, mode, workId, workTitle, draftReque
 
   const startAnother = () => {
     setRequestId(crypto.randomUUID());
-    setTitle(''); setType(''); setContent(''); setRecipe('');
+    setTitle(''); setType(''); setContent(''); setRecipe(emptyRecipe());
     setDatetime(nowLocalDatetimeString());
     setPhotoBase64(undefined); setPhotoOriginal(undefined); setPreviewUrl(''); setCaption('');
     setOutcome(null);
@@ -241,17 +243,8 @@ export default function WorkFormScreen({ go, mode, workId, workTitle, draftReque
             />
           </label>
 
-          <label className={styles.fieldLabel}>
-            レシピ
-            <textarea
-              className={styles.textarea}
-              placeholder={'材料・分量・手順など\n例: 米麹 500g、塩 150g、水 600ml'}
-              value={recipe}
-              onChange={e => setRecipe(e.target.value)}
-              rows={5}
-            />
-            <span className={styles.fieldHint}>内容かレシピのどちらかがあれば送れます</span>
-          </label>
+          <RecipeEditor value={recipe} onChange={setRecipe} workId={mode === 'append' ? workId : undefined} />
+          <span className={styles.fieldHint}>内容かレシピのどちらかがあれば送れます</span>
 
           <label className={styles.fieldLabel}>
             日時 <span className={styles.required}>*</span>
@@ -325,7 +318,7 @@ export default function WorkFormScreen({ go, mode, workId, workTitle, draftReque
             {mode === 'create' && (<><dt>タイトル</dt><dd>{title}</dd></>)}
             {mode === 'create' && (<><dt>種別</dt><dd>{type}</dd></>)}
             {mode === 'append' && (<><dt>作業</dt><dd>{workTitle || workId}</dd></>)}
-            <dt>内容</dt> <dd>{composeWorkContent(content, recipe)}</dd>
+            <dt>内容</dt> <dd>{composeWorkContent(content, formatRecipe(recipe))}</dd>
             <dt>日時</dt> <dd>{datetime.replace('T', ' ')}</dd>
             {caption && (<><dt>キャプション</dt><dd>{caption}</dd></>)}
           </dl>

@@ -1,3 +1,4 @@
+import type { RecipeData } from '../utils/recipeContent';
 import { openDB, type IDBPDatabase } from 'idb';
 import type { WineNote } from '../types/wine';
 import type { PhotoEntry, CommonFields, SubmitMode } from '../types/foodLog';
@@ -36,7 +37,8 @@ export interface WorkLogDraft {
   title?: string;
   type?: string;
   content: string;
-  recipe?: string; // レシピ欄。送る時に content の後ろへつなげる（composeWorkContent）
+  recipe?: string; // 旧: 自由文のレシピ欄（2026-12-05 版の下書き）。読む時は parseRecipe で recipeData にする
+  recipeData?: RecipeData; // レシピ（材料・手順・メモ）。送る時に formatRecipe して content の後ろへつなげる
   datetime: string;
   photoBase64?: string; // 縮小 JPEG（プレビュー用。原本を使わない時はこれを送る）
   photoMimeType?: 'image/jpeg';
