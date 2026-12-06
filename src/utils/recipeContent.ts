@@ -2,15 +2,18 @@
 // 送る時は文章にして「内容」の後ろへ【レシピ】見出しでつなげる（Sheets の列・GAS・D1 は変えない）。
 // 前のレシピを呼ぶ時は、その文章を読み戻す（parseRecipe）。icarus_work_log_recipe_field_design.md
 
+import { GENRE_LINE_PREFIX } from './recipeGenre';
+
 export const RECIPE_HEADING = '【レシピ】';
 // v3（2026-12-06）: 材料・手順は 1 行に 1 つの文章で打つ（欄を分けない・単位も選ばない）
 export interface RecipeData {
+  genre?: string;      // ジャンル（recipeGenre.ts の一覧）。空なら作業名から自動
   ingredients: string; // 例: "米麹 500g\n塩 150g\n水 適量"
   steps: string;       // 例: "塩と米麹を混ぜる\n常温で 1 週間"
   memo: string;
 }
 
-export const emptyRecipe = (): RecipeData => ({ ingredients: '', steps: '', memo: '' });
+export const emptyRecipe = (): RecipeData => ({ genre: '', ingredients: '', steps: '', memo: '' });
 
 const lines = (t: string) => (t ?? '').split('\n').map((x) => x.trim()).filter(Boolean);
 const stripBullet = (l: string) => l.replace(/^[・\-–—*●]\s*/, '');
@@ -26,7 +29,7 @@ export function normalizeRecipeData(v: unknown): RecipeData {
       .join('\n')
     : String(o.ingredients ?? '');
   const steps = Array.isArray(o.steps) ? (o.steps as string[]).filter((x) => x.trim()).join('\n') : String(o.steps ?? '');
-  return { ingredients: ing, steps, memo: String(o.memo ?? '') };
+  return { genre: String(o.genre ?? ''), ingredients: ing, steps, memo: String(o.memo ?? '') };
 }
 
 export function recipeIsEmpty(d: RecipeData): boolean {
@@ -45,6 +48,8 @@ export function formatRecipe(d: RecipeData): string {
   const steps = lines(d.steps).map(stripNumber).filter(Boolean);
   const memo = d.memo.trim();
   const parts: string[] = [];
+  if (!ing.length && !steps.length && !memo) return '';
+  if ((d.genre ?? '').trim()) parts.push(`${GENRE_LINE_PREFIX}${d.genre!.trim()}`);
   if (ing.length) parts.push(['材料', ...ing.map((x) => `・${x}`)].join('\n'));
   if (steps.length) parts.push(['手順', ...steps.map((x, i) => `${i + 1}. ${x}`)].join('\n'));
   if (memo) parts.push(['メモ', memo].join('\n'));
@@ -70,9 +75,11 @@ export function parseRecipe(text: string): RecipeData {
   const ing: string[] = [];
   const steps: string[] = [];
   const memo: string[] = [];
+  let genre = '';
   let section: 'none' | 'ing' | 'steps' | 'memo' = 'none';
   for (const raw of (text ?? '').split('\n')) {
     const line = raw.trim();
+    if (section === 'none' && !genre && line.startsWith(GENRE_LINE_PREFIX)) { genre = line.slice(GENRE_LINE_PREFIX.length).trim(); continue; }
     if (line === '材料') { section = 'ing'; continue; }
     if (line === '手順') { section = 'steps'; continue; }
     if (line === 'メモ') { section = 'memo'; continue; }
@@ -80,7 +87,7 @@ export function parseRecipe(text: string): RecipeData {
     if (section === 'steps' && line) { steps.push(stripNumber(line)); continue; }
     if (line || memo.length) memo.push(raw);
   }
-  return { ingredients: ing.join('\n'), steps: steps.join('\n'), memo: memo.join('\n').trim() };
+  return { genre, ingredients: ing.join('\n'), steps: steps.join('\n'), memo: memo.join('\n').trim() };
 }
 
 // 分量の数字を見やすく丸める（100 以上は整数、10 以上は小数 1 桁、それ未満は小数 2 桁まで）

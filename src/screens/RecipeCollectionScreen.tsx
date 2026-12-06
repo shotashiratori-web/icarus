@@ -1,0 +1,154 @@
+// レシピ集: 加工・料理の作業をジャンルごとに並べる（読むだけ）。
+// ジャンルはレシピの「ジャンル：○○」があればそれ、無ければ作業名から自動（recipeGenre.ts）。
+// 保存先は増やさず、/work/search（最大 50 件ずつ）を組み合わせて作る。icarus_work_log_recipe_field_design.md v4
+import { useEffect, useMemo, useState } from 'react';
+import { useAuth } from '../context/AuthContext';
+import { searchWorkLogs } from '../api/workApi';
+import { TokenExpiredError } from '../api/icarusApi';
+import { RECIPE_HEADING } from '../utils/recipeContent';
+import { GENRE_LINE_PREFIX, GENRE_NAMES, autoGenre } from '../utils/recipeGenre';
+import type { WorkSearchItem, WorkSearchParams } from '../types/workLog';
+import type { Screen } from '../App';
+import styles from './RecipeCollectionScreen.module.css';
+
+const RECIPE_TYPES = ['加工研究', '料理研究'];
+
+export interface CollectionItem {
+  workId: string;
+  title: string;
+  updated: string;
+  genre: string;
+  genreIsAuto: boolean;
+  hasRecipe: boolean;
+}
+
+async function searchAll(idToken: string, params: Omit<WorkSearchParams, 'limit' | 'offset'>): Promise<WorkSearchItem[]> {
+  const out: WorkSearchItem[] = [];
+  for (let offset = 0; offset < 2000; offset += 50) {
+    const r = await searchWorkLogs({ ...params, limit: 50, offset }, idToken);
+    out.push(...r.items);
+    if (!r.hasMore || r.items.length === 0) break;
+  }
+  return out;
+}
+
+export function buildCollection(works: WorkSearchItem[], withRecipe: Set<string>, explicit: Map<string, string>): CollectionItem[] {
+  return works
+    .filter((w) => RECIPE_TYPES.includes(w.type))
+    .map((w) => {
+      const chosen = explicit.get(w.workId);
+      return {
+        workId: w.workId,
+        title: w.title,
+        updated: w.lastUpdatedAt,
+        genre: chosen ?? autoGenre(w.title),
+        genreIsAuto: !chosen,
+        hasRecipe: withRecipe.has(w.workId),
+      };
+    })
+    .sort((a, b) => (a.updated < b.updated ? 1 : a.updated > b.updated ? -1 : 0));
+}
+
+export default function RecipeCollectionScreen({ go }: { go: (s: Screen) => void }) {
+  const { idToken, handleTokenExpired } = useAuth();
+  const [items, setItems] = useState<CollectionItem[] | null>(null);
+  const [error, setError] = useState('');
+  const [genre, setGenre] = useState<string>('');
+  const [missingOnly, setMissingOnly] = useState(false);
+  const [filter, setFilter] = useState('');
+
+  useEffect(() => {
+    if (!idToken) return;
+    let alive = true;
+    (async () => {
+      try {
+        const [works, recipes, ...byGenre] = await Promise.all([
+          searchAll(idToken, {}),
+          searchAll(idToken, { query: RECIPE_HEADING }),
+          ...GENRE_NAMES.map((g) => searchAll(idToken, { query: `${GENRE_LINE_PREFIX}${g}` })),
+        ]);
+        const explicit = new Map<string, string>();
+        GENRE_NAMES.forEach((g, i) => byGenre[i].forEach((w) => { if (!explicit.has(w.workId)) explicit.set(w.workId, g); }));
+        if (alive) setItems(buildCollection(works, new Set(recipes.map((w) => w.workId)), explicit));
+      } catch (e) {
+        if (e instanceof TokenExpiredError) { handleTokenExpired(); return; }
+        if (alive) setError(e instanceof Error ? e.message : '読み込めませんでした');
+      }
+    })();
+    return () => { alive = false; };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [idToken]);
+
+  const counts = useMemo(() => {
+    const m = new Map<string, { all: number; missing: number }>();
+    for (const x of items ?? []) {
+      const c = m.get(x.genre) ?? { all: 0, missing: 0 };
+      c.all += 1;
+      if (!x.hasRecipe) c.missing += 1;
+      m.set(x.genre, c);
+    }
+    return m;
+  }, [items]);
+
+  const shown = useMemo(() => {
+    const words = filter.trim().toLowerCase().split(/\s+/).filter(Boolean);
+    return (items ?? []).filter((x) =>
+      (!genre || x.genre === genre) && (!missingOnly || !x.hasRecipe) && words.every((w) => x.title.toLowerCase().includes(w)));
+  }, [items, genre, missingOnly, filter]);
+
+  const total = items?.length ?? 0;
+  const missingTotal = (items ?? []).filter((x) => !x.hasRecipe).length;
+
+  return (
+    <div className={styles.root}>
+      <header className={styles.header}>
+        <button className={styles.back} onClick={() => go({ name: 'processing' })}>← 加工</button>
+        <span className={styles.title}>📖 レシピ集</span>
+      </header>
+
+      <main className={styles.main}>
+        {error && <p className={styles.error}>{error}</p>}
+        {!items && !error && <p className={styles.muted}>読み込み中…</p>}
+        {items && (
+          <>
+            <div className={styles.tabs}>
+              <button className={`${styles.tab} ${genre === '' ? styles.tabOn : ''}`} onClick={() => setGenre('')}>
+                すべて <span className={styles.count}>{total}</span>
+              </button>
+              {GENRE_NAMES.filter((g) => counts.has(g)).map((g) => (
+                <button key={g} className={`${styles.tab} ${genre === g ? styles.tabOn : ''}`} onClick={() => setGenre(g)}>
+                  {g} <span className={styles.count}>{counts.get(g)!.all}</span>
+                </button>
+              ))}
+            </div>
+
+            <div className={styles.tools}>
+              <input className={styles.filter} placeholder="作業名で絞る" value={filter} onChange={(e) => setFilter(e.target.value)} />
+              <label className={styles.toggle}>
+                <input type="checkbox" checked={missingOnly} onChange={(e) => setMissingOnly(e.target.checked)} />
+                レシピ未記入だけ（{genre ? counts.get(genre)?.missing ?? 0 : missingTotal}）
+              </label>
+            </div>
+
+            {shown.length === 0 && <p className={styles.muted}>該当する作業はありません</p>}
+            <ul className={styles.list}>
+              {shown.map((x) => (
+                <li key={x.workId}>
+                  <button className={styles.item} onClick={() => go({ name: 'workDetail', workId: x.workId })}>
+                    <span className={styles.itemTitle}>{x.title}</span>
+                    <span className={styles.itemMeta}>
+                      {!genre && <span className={styles.genre}>{x.genre}{x.genreIsAuto ? '' : ' ✓'}</span>}
+                      <span className={x.hasRecipe ? styles.badgeOk : styles.badgeMissing}>{x.hasRecipe ? 'レシピあり' : '未記入'}</span>
+                      <span>{x.updated.slice(0, 10).replace(/-/g, '/')}</span>
+                    </span>
+                  </button>
+                </li>
+              ))}
+            </ul>
+            <p className={styles.note}>ジャンルは作業名から自動で分けています。違う時は、レシピを入れる時にジャンルを選び直すと、ここに反映されます（✓ は選んだジャンル）。</p>
+          </>
+        )}
+      </main>
+    </div>
+  );
+}

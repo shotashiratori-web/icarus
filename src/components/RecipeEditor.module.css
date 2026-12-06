@@ -28,6 +28,7 @@
   padding: var(--space-1) var(--space-3); border: 1px solid var(--color-border); border-radius: 999px;
   background: var(--color-surface); color: var(--color-text); font-size: var(--font-size-sm); cursor: pointer;
 }
+.chipOn { background: var(--color-primary); color: var(--color-primary-fg); border-color: var(--color-primary); }
 .chip:disabled { opacity: 0.4; cursor: not-allowed; }
 
 .memo { resize: vertical; width: 100%; line-height: 1.6; }

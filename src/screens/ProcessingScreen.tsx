@@ -125,6 +125,9 @@ export default function ProcessingScreen({ go }: Props) {
         <button className={styles.inventoryBtn} onClick={() => go({ name: 'workInventory' })}>
           📷 棚卸しモード（まとめて登録）
         </button>
+        <button className={styles.inventoryBtn} onClick={() => go({ name: 'recipeCollection' })}>
+          📖 レシピ集（ジャンル別）
+        </button>
 
         {unsentDrafts.length > 0 && (
           <section className={styles.section}>

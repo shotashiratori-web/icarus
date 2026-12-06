@@ -5,17 +5,19 @@ import {
   loadIngredientNames, recipeIsEmpty, scaleRecipe, firstAmount, type RecipeData,
 } from '../utils/recipeContent';
 import RecipePicker from './RecipePicker';
+import { GENRE_NAMES } from '../utils/recipeGenre';
 import styles from './RecipeEditor.module.css';
 
 type Props = {
   value: RecipeData;
   onChange: (next: RecipeData) => void;
   workId?: string; // 記録を追加の時: この作業の前のレシピを先に出す
+  suggestedGenre?: string; // 作業名から自動で決めたジャンル（value.genre が空の時に使う）
 };
 
 const NAME_CHIPS = 12;
 
-export default function RecipeEditor({ value, onChange, workId }: Props) {
+export default function RecipeEditor({ value, onChange, workId, suggestedGenre }: Props) {
   const [pickerOpen, setPickerOpen] = useState(false);
   const [baseLine, setBaseLine] = useState(-1);
   const [baseAmount, setBaseAmount] = useState('');
@@ -60,6 +62,19 @@ export default function RecipeEditor({ value, onChange, workId }: Props) {
       <div className={styles.headRow}>
         <span className={styles.title}>レシピ</span>
         <button type="button" className={styles.linkBtn} onClick={() => setPickerOpen(true)}>📋 前のレシピを呼ぶ</button>
+      </div>
+
+      <div className={styles.sectionLabel}>ジャンル{!value.genre && suggestedGenre ? '（作業名から自動・違えば選ぶ）' : ''}</div>
+      <div className={styles.chipRow}>
+        {GENRE_NAMES.map((g) => (
+          <button
+            key={g}
+            type="button"
+            className={`${styles.chip} ${(value.genre || suggestedGenre) === g ? styles.chipOn : ''}`}
+            aria-pressed={(value.genre || suggestedGenre) === g}
+            onClick={() => onChange({ ...value, genre: g })}
+          >{g}</button>
+        ))}
       </div>
 
       <div className={styles.sectionLabel}>材料（1 行に 1 つ）</div>

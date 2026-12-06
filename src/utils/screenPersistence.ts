@@ -19,6 +19,7 @@ const VALID_SCREEN_NAMES = new Set([
   'fieldIncompleteList', 'fieldBulkOrganize', 'processEditor',
   // wineForm/spotFormと同じ前例（完全なEntity payloadごと復元対象に含める）に合わせる
   'foodEditorList', 'foodEditorForm',
+  'recipeCollection',
 ]);
 
 export function saveCurrentScreen(screen: Screen): void {

@@ -110,11 +110,11 @@ describe('WorkFormScreen: send()のoutcome分岐', () => {
     fireEvent.change(screen.getByLabelText('手順'), { target: { value: '混ぜる' } });
     expect(next).not.toBeDisabled();
     fireEvent.click(next);
-    expect(await screen.findByText(/【レシピ】\s*材料\s*・米麹 1000g\s*・塩 30%\s*手順\s*1\. 混ぜる/)).toBeInTheDocument();
+    expect(await screen.findByText(/【レシピ】\s*ジャンル：麹・味噌・醤油\s*材料\s*・米麹 1000g\s*・塩 30%\s*手順\s*1\. 混ぜる/)).toBeInTheDocument();
     fireEvent.click(await screen.findByRole('button', { name: '送信する' }));
     expect(await screen.findByText('送信完了')).toBeInTheDocument();
     expect(saveWorkLogDraft).toHaveBeenCalledWith(expect.objectContaining({
-      content: '', recipeData: expect.objectContaining({ ingredients: '米麹 1000g\n塩 30%' }),
+      content: '', recipeData: expect.objectContaining({ genre: '麹・味噌・醤油', ingredients: '米麹 1000g\n塩 30%' }),
     }));
   });
 });

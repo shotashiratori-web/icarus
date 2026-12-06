@@ -11,6 +11,7 @@ import ProcessingScreen from './screens/ProcessingScreen';
 import WorkDetailScreen from './screens/WorkDetailScreen';
 import WorkFormScreen from './screens/WorkFormScreen';
 import WorkInventoryScreen from './screens/WorkInventoryScreen';
+import RecipeCollectionScreen from './screens/RecipeCollectionScreen';
 import PendingApprovalScreen from './screens/PendingApprovalScreen';
 import StaffApprovalScreen from './screens/StaffApprovalScreen';
 import DailySubmitScreen from './screens/DailySubmitScreen';
@@ -72,6 +73,8 @@ export type Screen =
   | { name: 'workForm'; mode: 'append'; workId: string; workTitle?: string; draftRequestId?: string }
   // 作業ログの棚卸しモード（写真をまとめて選び、1 枚 = 1 作業として登録）
   | { name: 'workInventory' }
+  // レシピ集（加工・料理の作業をジャンルごとに並べる。読むだけ）
+  | { name: 'recipeCollection' }
   | { name: 'staffApproval' }
   | { name: 'daily' }
   | { name: 'dailyAdmin' }
@@ -226,6 +229,7 @@ function AppRoutes() {
     />
   );
   if (screen.name === 'workInventory') return <WorkInventoryScreen go={go} />;
+  if (screen.name === 'recipeCollection') return <RecipeCollectionScreen go={go} />;
   if (screen.name === 'staffApproval') return <StaffApprovalScreen go={go} />;
   if (screen.name === 'daily') return <DailySubmitScreen go={go} />;
   if (screen.name === 'dailyAdmin') return <DailyAdminListScreen go={go} />;

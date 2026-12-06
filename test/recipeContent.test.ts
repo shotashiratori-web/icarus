@@ -19,16 +19,16 @@ describe('レシピの文章', () => {
     expect(recipeIsEmpty({ ingredients: ' \n', steps: '', memo: '' })).toBe(true);
   });
   it('parseRecipe: 読み戻す', () => {
-    expect(parseRecipe(formatRecipe(R))).toEqual({ ingredients: '米麹 500g\n塩 150g\n水 適量', steps: '混ぜる\n常温で 1 週間', memo: '甘め' });
+    expect(parseRecipe(formatRecipe(R))).toEqual({ genre: '', ingredients: '米麹 500g\n塩 150g\n水 適量', steps: '混ぜる\n常温で 1 週間', memo: '甘め' });
   });
   it('parseRecipe: 見出しの無い昔のレシピはメモへ', () => {
-    expect(parseRecipe('米麹 500g、塩 150g\n弱火 20 分')).toEqual({ ingredients: '', steps: '', memo: '米麹 500g、塩 150g\n弱火 20 分' });
+    expect(parseRecipe('米麹 500g、塩 150g\n弱火 20 分')).toEqual({ genre: '', ingredients: '', steps: '', memo: '米麹 500g、塩 150g\n弱火 20 分' });
   });
   it('normalizeRecipeData: 前の版（行の配列）の下書きも読む', () => {
     expect(normalizeRecipeData({
       ingredients: [{ name: '米麹', amount: '500', unit: 'g' }, { name: '塩', amount: '', unit: '少々' }, { name: '', amount: '1', unit: 'g' }],
       steps: ['混ぜる', ''], memo: 'x',
-    })).toEqual({ ingredients: '米麹 500g\n塩 少々', steps: '混ぜる', memo: 'x' });
+    })).toEqual({ genre: '', ingredients: '米麹 500g\n塩 少々', steps: '混ぜる', memo: 'x' });
   });
   it('extractRecipeText', () => {
     expect(extractRecipeText('仕込み\n\n【レシピ】\n材料\n・塩 1g')).toBe('材料\n・塩 1g');

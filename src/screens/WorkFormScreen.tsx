@@ -9,6 +9,7 @@ import type { Screen } from '../App';
 import HomeButton from '../components/HomeButton';
 import { composeWorkContent, emptyRecipe, formatRecipe, normalizeRecipeData, parseRecipe, recipeIsEmpty, rememberIngredientNames, type RecipeData } from '../utils/recipeContent';
 import RecipeEditor from '../components/RecipeEditor';
+import { autoGenre } from '../utils/recipeGenre';
 import styles from './WorkFormScreen.module.css';
 
 type Phase = 'form' | 'confirm' | 'sending' | 'complete';
@@ -79,6 +80,10 @@ export default function WorkFormScreen({ go, mode, workId, workTitle, draftReque
     });
   }, [draftRequestId]);
 
+  // ジャンルは選ばれていなければ作業名から自動（送る文章・下書きにはこの値を入れる）
+  const suggestedGenre = autoGenre(mode === 'create' ? title : workTitle ?? '');
+  const recipeToSave: RecipeData = { ...recipe, genre: recipe.genre || suggestedGenre };
+
   // ── 下書き保存（UX-009: 未保存入力の消失を防ぐ。Field Logの下書き機構と同じ思想）────
   // Work Log Draft Identity Fix: keyはrequestId由来（`work:${requestId}`）。draftRequestId未指定なら
   // mount時に新規requestIdを発行するため、新規作成/追記を開くたびに常にまっさらな状態から始まる。
@@ -87,13 +92,13 @@ export default function WorkFormScreen({ go, mode, workId, workTitle, draftReque
     if (phase === 'sending' || phase === 'complete') return;
     if (!title && !content && recipeIsEmpty(recipe) && !photoBase64 && !caption && type === '') return; // 空のまま保存しない
     void saveWorkLogDraft({
-      requestId, mode, workId, title, type, content, recipeData: recipe, datetime,
+      requestId, mode, workId, title, type, content, recipeData: recipeToSave, datetime,
       photoBase64, photoMimeType: photoBase64 ? 'image/jpeg' : undefined, caption, photoOriginal,
     }).catch(() => {
       // quota超過等でも無視（送信前に再入力できる）
     });
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [mode, workId, requestId, title, type, content, recipe, datetime, photoBase64, photoOriginal, caption, phase]);
+  }, [mode, workId, requestId, title, type, content, recipe, workTitle, datetime, photoBase64, photoOriginal, caption, phase]);
 
   // ── 写真選択 ─────────────────────────────────────────────
   const handleFileChange = async (e: React.ChangeEvent<HTMLInputElement>) => {
@@ -138,7 +143,7 @@ export default function WorkFormScreen({ go, mode, workId, workTitle, draftReque
 
     // adapterが読むdraftを、送信直前の最新値で確実に確定させる（autosave effectとの競合を避ける保険）
     await saveWorkLogDraft({
-      requestId, mode, workId, title, type, content, recipeData: recipe, datetime,
+      requestId, mode, workId, title, type, content, recipeData: recipeToSave, datetime,
       photoBase64, photoMimeType: photoBase64 ? 'image/jpeg' : undefined, caption, photoOriginal,
     }).catch(() => {});
 
@@ -243,7 +248,7 @@ export default function WorkFormScreen({ go, mode, workId, workTitle, draftReque
             />
           </label>
 
-          <RecipeEditor value={recipe} onChange={setRecipe} workId={mode === 'append' ? workId : undefined} />
+          <RecipeEditor value={recipe} onChange={setRecipe} workId={mode === 'append' ? workId : undefined} suggestedGenre={suggestedGenre} />
           <span className={styles.fieldHint}>内容かレシピのどちらかがあれば送れます</span>
 
           <label className={styles.fieldLabel}>
@@ -318,7 +323,7 @@ export default function WorkFormScreen({ go, mode, workId, workTitle, draftReque
             {mode === 'create' && (<><dt>タイトル</dt><dd>{title}</dd></>)}
             {mode === 'create' && (<><dt>種別</dt><dd>{type}</dd></>)}
             {mode === 'append' && (<><dt>作業</dt><dd>{workTitle || workId}</dd></>)}
-            <dt>内容</dt> <dd>{composeWorkContent(content, formatRecipe(recipe))}</dd>
+            <dt>内容</dt> <dd>{composeWorkContent(content, formatRecipe(recipeToSave))}</dd>
             <dt>日時</dt> <dd>{datetime.replace('T', ' ')}</dd>
             {caption && (<><dt>キャプション</dt><dd>{caption}</dd></>)}
           </dl>
