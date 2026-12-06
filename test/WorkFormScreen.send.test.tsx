@@ -104,18 +104,17 @@ describe('WorkFormScreen: send()のoutcome分岐', () => {
     const next = await screen.findByRole('button', { name: '確認へ →' });
     expect(next).toBeDisabled();
     expect(screen.getByText('未入力: 内容かレシピ')).toBeInTheDocument();
-    fireEvent.change(screen.getByLabelText('材料 1'), { target: { value: '米麹' } });
-    fireEvent.change(screen.getByLabelText('分量 1'), { target: { value: '５００' } });
+    fireEvent.change(screen.getByLabelText('材料'), { target: { value: '米麹 ５００g\n塩 30%' } });
     fireEvent.click(screen.getByRole('button', { name: '×2' }));
-    expect(screen.getByLabelText('分量 1')).toHaveValue('1000');
-    fireEvent.change(screen.getByLabelText('手順 1'), { target: { value: '混ぜる' } });
+    expect(screen.getByLabelText('材料')).toHaveValue('米麹 1000g\n塩 30%');
+    fireEvent.change(screen.getByLabelText('手順'), { target: { value: '混ぜる' } });
     expect(next).not.toBeDisabled();
     fireEvent.click(next);
-    expect(await screen.findByText(/【レシピ】\s*材料\s*・米麹 1000g\s*手順\s*1\. 混ぜる/)).toBeInTheDocument();
+    expect(await screen.findByText(/【レシピ】\s*材料\s*・米麹 1000g\s*・塩 30%\s*手順\s*1\. 混ぜる/)).toBeInTheDocument();
     fireEvent.click(await screen.findByRole('button', { name: '送信する' }));
     expect(await screen.findByText('送信完了')).toBeInTheDocument();
     expect(saveWorkLogDraft).toHaveBeenCalledWith(expect.objectContaining({
-      content: '', recipeData: expect.objectContaining({ ingredients: [{ name: '米麹', amount: '1000', unit: 'g' }] }),
+      content: '', recipeData: expect.objectContaining({ ingredients: '米麹 1000g\n塩 30%' }),
     }));
   });
 });

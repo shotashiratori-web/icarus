@@ -1,44 +1,36 @@
-// 作業ログの「レシピ」。画面では材料（名前・分量・単位）・手順・メモに分けて入れ、
+// 作業ログの「レシピ」。画面では材料・手順・メモの 3 つの欄に 1 行ずつ打ち、
 // 送る時は文章にして「内容」の後ろへ【レシピ】見出しでつなげる（Sheets の列・GAS・D1 は変えない）。
 // 前のレシピを呼ぶ時は、その文章を読み戻す（parseRecipe）。icarus_work_log_recipe_field_design.md
 
 export const RECIPE_HEADING = '【レシピ】';
-export const RECIPE_UNITS = ['g', 'kg', 'ml', 'L', '%', '個', '本', '枚', '大さじ', '小さじ', 'カップ', '少々', '適量'] as const;
-const AMOUNTLESS_UNITS = ['少々', '適量', '適宜'];
-
-export interface RecipeIngredient {
-  name: string;
-  amount: string; // 入力のまま（例: "500"、"1.5"）。空なら分量なし
-  unit: string;
-}
-
+// v3（2026-12-06）: 材料・手順は 1 行に 1 つの文章で打つ（欄を分けない・単位も選ばない）
 export interface RecipeData {
-  ingredients: RecipeIngredient[];
-  steps: string[];
+  ingredients: string; // 例: "米麹 500g\n塩 150g\n水 適量"
+  steps: string;       // 例: "塩と米麹を混ぜる\n常温で 1 週間"
   memo: string;
 }
 
-export const emptyIngredient = (): RecipeIngredient => ({ name: '', amount: '', unit: 'g' });
-export const emptyRecipe = (): RecipeData => ({ ingredients: [emptyIngredient()], steps: [''], memo: '' });
+export const emptyRecipe = (): RecipeData => ({ ingredients: '', steps: '', memo: '' });
 
-const filled = (d: RecipeData) => ({
-  ingredients: d.ingredients.filter((x) => x.name.trim() !== ''),
-  steps: d.steps.map((s) => s.trim()).filter(Boolean),
-  memo: d.memo.trim(),
-});
+const lines = (t: string) => (t ?? '').split('\n').map((x) => x.trim()).filter(Boolean);
+const stripBullet = (l: string) => l.replace(/^[・\-–—*●]\s*/, '');
+const stripNumber = (l: string) => l.replace(/^\d+\s*[.．、)）]\s*/, '');
 
-export function recipeIsEmpty(d: RecipeData): boolean {
-  const f = filled(d);
-  return f.ingredients.length === 0 && f.steps.length === 0 && f.memo === '';
+// 前の版（材料を行の配列で持っていた下書き）も読めるようにする
+export function normalizeRecipeData(v: unknown): RecipeData {
+  const o = (v ?? {}) as Record<string, unknown>;
+  const ing = Array.isArray(o.ingredients)
+    ? (o.ingredients as { name?: string; amount?: string; unit?: string }[])
+      .filter((x) => (x.name ?? '').trim())
+      .map((x) => `${(x.name ?? '').trim()}${x.amount || x.unit ? ` ${x.amount ?? ''}${x.unit ?? ''}` : ''}`)
+      .join('\n')
+    : String(o.ingredients ?? '');
+  const steps = Array.isArray(o.steps) ? (o.steps as string[]).filter((x) => x.trim()).join('\n') : String(o.steps ?? '');
+  return { ingredients: ing, steps, memo: String(o.memo ?? '') };
 }
 
-function ingredientLine(x: RecipeIngredient): string {
-  const name = x.name.trim();
-  const amount = x.amount.trim();
-  const unit = x.unit.trim();
-  if (amount) return `・${name} ${amount}${unit}`;
-  if (AMOUNTLESS_UNITS.includes(unit)) return `・${name} ${unit}`;
-  return `・${name}`;
+export function recipeIsEmpty(d: RecipeData): boolean {
+  return lines(d.ingredients).length === 0 && lines(d.steps).length === 0 && d.memo.trim() === '';
 }
 
 // 例:
@@ -49,11 +41,13 @@ function ingredientLine(x: RecipeIngredient): string {
 // メモ
 // 甘め
 export function formatRecipe(d: RecipeData): string {
-  const f = filled(d);
+  const ing = lines(d.ingredients).map(stripBullet).filter(Boolean);
+  const steps = lines(d.steps).map(stripNumber).filter(Boolean);
+  const memo = d.memo.trim();
   const parts: string[] = [];
-  if (f.ingredients.length) parts.push(['材料', ...f.ingredients.map(ingredientLine)].join('\n'));
-  if (f.steps.length) parts.push(['手順', ...f.steps.map((s, i) => `${i + 1}. ${s.replace(/\n+/g, ' ')}`)].join('\n'));
-  if (f.memo) parts.push(['メモ', f.memo].join('\n'));
+  if (ing.length) parts.push(['材料', ...ing.map((x) => `・${x}`)].join('\n'));
+  if (steps.length) parts.push(['手順', ...steps.map((x, i) => `${i + 1}. ${x}`)].join('\n'));
+  if (memo) parts.push(['メモ', memo].join('\n'));
   return parts.join('\n');
 }
 
@@ -71,12 +65,9 @@ export function extractRecipeText(content: string): string | null {
   return content.slice(i + RECIPE_HEADING.length).trim();
 }
 
-const ING_WITH_AMOUNT = /^・\s*(.+?)\s+(\d+(?:\.\d+)?)\s*(\S*)\s*$/;
-const ING_AMOUNTLESS = new RegExp(`^・\\s*(.+?)\\s+(${AMOUNTLESS_UNITS.join('|')})\\s*$`);
-
-// formatRecipe の文章を読み戻す。形に合わない行（手で書いた昔のレシピなど）はメモへ入れる
+// formatRecipe の文章を読み戻す。見出しの無い昔の自由文はメモへ入れる
 export function parseRecipe(text: string): RecipeData {
-  const ingredients: RecipeIngredient[] = [];
+  const ing: string[] = [];
   const steps: string[] = [];
   const memo: string[] = [];
   let section: 'none' | 'ing' | 'steps' | 'memo' = 'none';
@@ -85,25 +76,11 @@ export function parseRecipe(text: string): RecipeData {
     if (line === '材料') { section = 'ing'; continue; }
     if (line === '手順') { section = 'steps'; continue; }
     if (line === 'メモ') { section = 'memo'; continue; }
-    if (section === 'ing' && line.startsWith('・')) {
-      const m = ING_WITH_AMOUNT.exec(line);
-      if (m) { ingredients.push({ name: m[1], amount: m[2], unit: m[3] }); continue; }
-      const n = ING_AMOUNTLESS.exec(line);
-      if (n) { ingredients.push({ name: n[1], amount: '', unit: n[2] }); continue; }
-      ingredients.push({ name: line.slice(1).trim(), amount: '', unit: '' });
-      continue;
-    }
-    if (section === 'steps') {
-      const m = /^\d+[.．、)]\s*(.*)$/.exec(line);
-      if (m) { steps.push(m[1]); continue; }
-    }
+    if (section === 'ing' && line) { ing.push(stripBullet(line)); continue; }
+    if (section === 'steps' && line) { steps.push(stripNumber(line)); continue; }
     if (line || memo.length) memo.push(raw);
   }
-  return {
-    ingredients: ingredients.length ? ingredients : [emptyIngredient()],
-    steps: steps.length ? steps : [''],
-    memo: memo.join('\n').trim(),
-  };
+  return { ingredients: ing.join('\n'), steps: steps.join('\n'), memo: memo.join('\n').trim() };
 }
 
 // 分量の数字を見やすく丸める（100 以上は整数、10 以上は小数 1 桁、それ未満は小数 2 桁まで）
@@ -113,15 +90,24 @@ export function formatAmount(n: number): string {
   return String(Number(n.toFixed(digits)));
 }
 
+const toHalf = (t: string) => t.replace(/[０-９．]/g, (c) => String.fromCharCode(c.charCodeAt(0) - 0xfee0));
+// 倍にしない数字: 割合・温度・時間・糖度など（後ろに付く文字で判断）
+const NUMBER_RE = /(\d+(?:\.\d+)?)(?!\d|\.\d)(\s*(?:%|％|℃|度|°|分|時間|秒|日|週|か月|ヶ月|brix|Brix|BRIX)?)/g;
+
+export function scaleLine(line: string, factor: number): string {
+  return toHalf(line).replace(NUMBER_RE, (all, num: string, suffix: string) =>
+    suffix.trim() ? all : `${formatAmount(Number(num) * factor)}${suffix}`);
+}
+
+// 倍率に使える最初の数字（割合・温度・時間は除く）。無ければ null
+export function firstAmount(line: string): number | null {
+  for (const m of toHalf(line).matchAll(NUMBER_RE)) if (!m[2].trim()) return Number(m[1]);
+  return null;
+}
+
 export function scaleRecipe(d: RecipeData, factor: number): RecipeData {
   if (!Number.isFinite(factor) || factor <= 0) return d;
-  return {
-    ...d,
-    ingredients: d.ingredients.map((x) => {
-      const n = Number(x.amount);
-      return x.amount.trim() !== '' && Number.isFinite(n) ? { ...x, amount: formatAmount(n * factor) } : x;
-    }),
-  };
+  return { ...d, ingredients: (d.ingredients ?? '').split('\n').map((l) => (l.trim() ? scaleLine(l, factor) : l)).join('\n') };
 }
 
 // ── 材料名の候補（端末に残す。送ったレシピの材料名を新しい順に最大 200） ──
@@ -136,8 +122,11 @@ export function loadIngredientNames(): string[] {
   }
 }
 
+// 「米麹 500g」→「米麹」（最初の空白か数字の前まで）
+export const ingredientName = (line: string) => stripBullet(line.trim()).split(/[\s\d０-９]/)[0];
+
 export function rememberIngredientNames(d: RecipeData): void {
-  const names = filled(d).ingredients.map((x) => x.name.trim());
+  const names = lines(d.ingredients).map(ingredientName).filter(Boolean);
   if (names.length === 0) return;
   const merged = [...new Set([...names, ...loadIngredientNames()])].slice(0, 200);
   try { localStorage.setItem(NAMES_KEY, JSON.stringify(merged)); } catch { /* 容量不足などは無視 */ }

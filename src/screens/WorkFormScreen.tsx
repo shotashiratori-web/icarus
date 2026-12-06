@@ -7,7 +7,7 @@ import { submitWithFallback } from '../submission/orchestrator';
 import type { WorkLogSubmissionPayload } from '../submission/adapters/workLogAdapter';
 import type { Screen } from '../App';
 import HomeButton from '../components/HomeButton';
-import { composeWorkContent, emptyRecipe, formatRecipe, parseRecipe, recipeIsEmpty, rememberIngredientNames, type RecipeData } from '../utils/recipeContent';
+import { composeWorkContent, emptyRecipe, formatRecipe, normalizeRecipeData, parseRecipe, recipeIsEmpty, rememberIngredientNames, type RecipeData } from '../utils/recipeContent';
 import RecipeEditor from '../components/RecipeEditor';
 import styles from './WorkFormScreen.module.css';
 
@@ -68,7 +68,7 @@ export default function WorkFormScreen({ go, mode, workId, workTitle, draftReque
       setTitle(draft.title ?? '');
       setType(draft.type ?? '');
       setContent(draft.content);
-      setRecipe(draft.recipeData ?? (draft.recipe ? parseRecipe(draft.recipe) : emptyRecipe()));
+      setRecipe(draft.recipeData ? normalizeRecipeData(draft.recipeData) : draft.recipe ? parseRecipe(draft.recipe) : emptyRecipe());
       setDatetime(draft.datetime);
       setCaption(draft.caption ?? '');
       if (draft.photoBase64) {

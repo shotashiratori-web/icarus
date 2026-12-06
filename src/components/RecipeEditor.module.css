@@ -7,22 +7,13 @@
   padding: var(--space-1) 0; cursor: pointer;
 }
 
-.ingRow { display: grid; grid-template-columns: minmax(0, 1fr) 4.5em 5em 2em; gap: var(--space-1); align-items: center; }
-.ingName, .ingAmount, .ingUnit, .baseAmount, .baseSelect, .filter, .memo, .stepText {
+.baseAmount, .baseSelect, .filter, .memo {
   padding: var(--space-2); border: 1px solid var(--color-border); border-radius: var(--radius-sm);
   font-size: var(--font-size-base); background: var(--color-surface); color: var(--color-text);
   box-sizing: border-box; min-width: 0; font-family: var(--font-sans);
 }
-.ingAmount { text-align: right; }
-.ingUnit { padding-left: var(--space-1); padding-right: var(--space-1); }
-.removeBtn {
-  background: none; border: none; color: var(--color-text-sub); font-size: 16px; cursor: pointer; padding: var(--space-1);
-}
-.addBtn {
-  align-self: flex-start; padding: var(--space-2) var(--space-3); border: 1px dashed var(--color-border);
-  border-radius: var(--radius-sm); background: var(--color-surface); color: var(--color-text-sub);
-  font-size: var(--font-size-sm); cursor: pointer;
-}
+.chipRow { display: flex; flex-wrap: wrap; gap: var(--space-1); }
+.scaleNote { margin: 0; font-size: var(--font-size-xs); color: var(--color-text-sub); }
 
 .scaleBox {
   display: flex; flex-direction: column; gap: var(--space-2); padding: var(--space-2);
@@ -39,9 +30,7 @@
 }
 .chip:disabled { opacity: 0.4; cursor: not-allowed; }
 
-.stepRow { display: grid; grid-template-columns: 1.6em minmax(0, 1fr) 2em; gap: var(--space-1); align-items: start; }
-.stepNo { padding-top: var(--space-2); color: var(--color-text-sub); font-size: var(--font-size-sm); text-align: right; }
-.stepText, .memo { resize: vertical; width: 100%; }
+.memo { resize: vertical; width: 100%; line-height: 1.6; }
 
 .overlay {
   position: fixed; inset: 0; background: rgba(0, 0, 0, 0.45); z-index: 2000;

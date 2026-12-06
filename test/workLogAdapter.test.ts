@@ -124,7 +124,7 @@ describe('workLogAdapter.submit', () => {
   it('レシピ欄は【レシピ】見出しで内容の後ろにつなげて送る', async () => {
     loadWorkLogDraft.mockResolvedValue({
       ...DRAFT_CREATE,
-      recipeData: { ingredients: [{ name: '米麹', amount: '500', unit: 'g' }, { name: '塩', amount: '', unit: '少々' }], steps: ['混ぜる', ''], memo: '' },
+      recipeData: { ingredients: '米麹 500g\n塩 少々', steps: '混ぜる', memo: '' },
     });
     submitWork.mockResolvedValue({ status: 'success', workId: '20260912-001', row: 2, photoUrl: '' });
 
