@@ -28,15 +28,15 @@ describe('ジャンル', () => {
   });
   it('buildCollection: 加工・料理だけ、選んだジャンルが優先、新しい順', () => {
     const w = (workId: string, title: string, type: string, lastUpdatedAt: string) =>
-      ({ workId, title, type, lastUpdatedAt, startDate: '', representativePhotoUrl: '', photoCount: 0, summary: '' });
+      ({ workId, title, type, lastUpdatedAt, startDate: '', representativePhotoUrl: workId === '1' ? 'https://x/p.jpg' : '', photoCount: 0, summary: '' });
     const items = buildCollection(
       [w('1', '塩麹', '加工研究', '2026-12-01'), w('2', '謎の瓶', '加工研究', '2026-12-05'), w('3', 'テスト', 'その他', '2026-12-06')],
       new Set(['1']),
       new Map([['2', 'ジャム・シロップ・甘味']]),
     );
     expect(items).toEqual([
-      { workId: '2', title: '謎の瓶', updated: '2026-12-05', genre: 'ジャム・シロップ・甘味', genreIsAuto: false, hasRecipe: false },
-      { workId: '1', title: '塩麹', updated: '2026-12-01', genre: '麹・味噌・醤油', genreIsAuto: true, hasRecipe: true },
+      { workId: '2', title: '謎の瓶', updated: '2026-12-05', genre: 'ジャム・シロップ・甘味', genreIsAuto: false, hasRecipe: false, photoUrl: '' },
+      { workId: '1', title: '塩麹', updated: '2026-12-01', genre: '麹・味噌・醤油', genreIsAuto: true, hasRecipe: true, photoUrl: 'https://x/p.jpg' },
     ]);
   });
 });

@@ -20,6 +20,7 @@ export interface CollectionItem {
   genre: string;
   genreIsAuto: boolean;
   hasRecipe: boolean;
+  photoUrl: string; // 加工一覧と同じ代表写真（最新の写真）
 }
 
 async function searchAll(idToken: string, params: Omit<WorkSearchParams, 'limit' | 'offset'>): Promise<WorkSearchItem[]> {
@@ -44,6 +45,7 @@ export function buildCollection(works: WorkSearchItem[], withRecipe: Set<string>
         genre: chosen ?? autoGenre(w.title),
         genreIsAuto: !chosen,
         hasRecipe: withRecipe.has(w.workId),
+        photoUrl: w.representativePhotoUrl ?? '',
       };
     })
     .sort((a, b) => (a.updated < b.updated ? 1 : a.updated > b.updated ? -1 : 0));
@@ -135,11 +137,16 @@ export default function RecipeCollectionScreen({ go }: { go: (s: Screen) => void
               {shown.map((x) => (
                 <li key={x.workId}>
                   <button className={styles.item} onClick={() => go({ name: 'workDetail', workId: x.workId })}>
+                    {x.photoUrl
+                      ? <img src={x.photoUrl} alt="" className={styles.photo} loading="lazy" />
+                      : <span className={styles.photoPlaceholder}>🧂</span>}
+                    <span className={styles.itemBody}>
                     <span className={styles.itemTitle}>{x.title}</span>
                     <span className={styles.itemMeta}>
                       {!genre && <span className={styles.genre}>{x.genre}{x.genreIsAuto ? '' : ' ✓'}</span>}
                       <span className={x.hasRecipe ? styles.badgeOk : styles.badgeMissing}>{x.hasRecipe ? 'レシピあり' : '未記入'}</span>
                       <span>{x.updated.slice(0, 10).replace(/-/g, '/')}</span>
+                    </span>
                     </span>
                   </button>
                 </li>
