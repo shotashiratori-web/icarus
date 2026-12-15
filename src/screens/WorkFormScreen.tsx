@@ -10,6 +10,9 @@ import HomeButton from '../components/HomeButton';
 import { composeWorkContent, emptyRecipe, formatRecipe, normalizeRecipeData, parseRecipe, recipeIsEmpty, rememberIngredientNames, type RecipeData } from '../utils/recipeContent';
 import RecipeEditor from '../components/RecipeEditor';
 import { autoGenre } from '../utils/recipeGenre';
+import { recipeSession } from '../utils/recipeSession';
+import { recipesOf } from '../components/RecipePicker';
+import { fetchWorkDetail } from '../api/workApi';
 import styles from './WorkFormScreen.module.css';
 
 type Phase = 'form' | 'confirm' | 'sending' | 'complete';
@@ -31,9 +34,11 @@ type Props = {
   // 指定時は新規requestIdを発行せず、このrequestIdの下書きを明示的に再開する
   // （「未送信の下書き」一覧からの「続きを編集」導線専用。指定が無ければ常に完全な新規draft）
   draftRequestId?: string;
+  // レシピ集の ✏️ から来た時: 前のレシピを入れて開き、送った後は次の作業へ進める
+  fromRecipes?: boolean;
 };
 
-export default function WorkFormScreen({ go, mode, workId, workTitle, draftRequestId }: Props) {
+export default function WorkFormScreen({ go, mode, workId, workTitle, draftRequestId, fromRecipes }: Props) {
   const { idToken, userEmail, authState, signInContainerRef, handleTokenExpired } = useAuth();
   const [phase, setPhase] = useState<Phase>('form');
 
@@ -53,7 +58,9 @@ export default function WorkFormScreen({ go, mode, workId, workTitle, draftReque
   const fileInputRef = useRef<HTMLInputElement>(null);
   const draftLoadedRef = useRef(false);
 
-  const backTarget: Screen = mode === 'append' && workId
+  const backTarget: Screen = fromRecipes
+    ? { name: 'recipeCollection' }
+    : mode === 'append' && workId
     ? { name: 'workDetail', workId }
     : { name: 'processing' };
 
@@ -80,6 +87,26 @@ export default function WorkFormScreen({ go, mode, workId, workTitle, draftReque
     });
   }, [draftRequestId]);
 
+  // レシピ集から来た時は、この作業のいちばん新しいレシピを最初から入れておく（直して送れば新しい版になる）
+  const prefillTriedRef = useRef(false);
+  const prefilledRef = useRef<RecipeData | null>(null); // 入れたまま何も変えていなければ下書きにしない
+  useEffect(() => {
+    if (!fromRecipes || draftRequestId || !workId || !idToken || prefillTriedRef.current) return;
+    prefillTriedRef.current = true;
+    fetchWorkDetail(workId, idToken)
+      .then((detail) => {
+        const latest = recipesOf(detail)[0];
+        if (!latest) return;
+        const r = parseRecipe(latest.text);
+        setRecipe((cur) => {
+          if (!recipeIsEmpty(cur)) return cur;
+          prefilledRef.current = r;
+          return r;
+        });
+      })
+      .catch(() => { /* 読めなくても空から書ける */ });
+  }, [fromRecipes, draftRequestId, workId, idToken]);
+
   // ジャンルは選ばれていなければ作業名から自動（送る文章・下書きにはこの値を入れる）
   const suggestedGenre = autoGenre(mode === 'create' ? title : workTitle ?? '');
   const recipeToSave: RecipeData = { ...recipe, genre: recipe.genre || suggestedGenre };
@@ -91,6 +118,7 @@ export default function WorkFormScreen({ go, mode, workId, workTitle, draftReque
   useEffect(() => {
     if (phase === 'sending' || phase === 'complete') return;
     if (!title && !content && recipeIsEmpty(recipe) && !photoBase64 && !caption && type === '') return; // 空のまま保存しない
+    if (recipe === prefilledRef.current && !content && !photoBase64 && !caption) return; // 前のレシピを入れただけ
     void saveWorkLogDraft({
       requestId, mode, workId, title, type, content, recipeData: recipeToSave, datetime,
       photoBase64, photoMimeType: photoBase64 ? 'image/jpeg' : undefined, caption, photoOriginal,
@@ -156,6 +184,7 @@ export default function WorkFormScreen({ go, mode, workId, workTitle, draftReque
       idToken,
     });
 
+    if (fromRecipes && workId && !recipeIsEmpty(recipe)) recipeSession.markWritten(workId);
     if (outcome.ok) {
       setOutcome({ kind: 'success', result: outcome.result });
     } else if (outcome.item.lastError?.retryable === false) {
@@ -364,7 +393,21 @@ export default function WorkFormScreen({ go, mode, workId, workTitle, draftReque
               {mode === 'create' ? '新しい作業を記録しました' : '記録を追加しました'}
               {replayed && '（再送・重複なし）'}
             </p>
-            <button className={styles.primaryBtn} onClick={startAnother}>続けて記録する</button>
+            {fromRecipes && workId && (() => {
+              const next = recipeSession.next(workId);
+              return next ? (
+                <button
+                  className={styles.primaryBtn}
+                  onClick={() => go({ name: 'workForm', mode: 'append', workId: next.workId, workTitle: next.title, fromRecipes: true })}
+                >
+                  次のレシピを書く: {next.title}
+                </button>
+              ) : <p className={styles.footerHint}>この並びの最後の作業でした</p>;
+            })()}
+            {fromRecipes && (
+              <button className={styles.secondaryBtn} onClick={() => go({ name: 'recipeCollection' })}>レシピ集へ戻る</button>
+            )}
+            {!fromRecipes && <button className={styles.primaryBtn} onClick={startAnother}>続けて記録する</button>}
             {outcome.result && (
               <button
                 className={styles.secondaryBtn}

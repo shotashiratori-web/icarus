@@ -70,7 +70,7 @@ export type Screen =
   | { name: 'processing' }
   | { name: 'workDetail'; workId: string }
   | { name: 'workForm'; mode: 'create'; draftRequestId?: string }
-  | { name: 'workForm'; mode: 'append'; workId: string; workTitle?: string; draftRequestId?: string }
+  | { name: 'workForm'; mode: 'append'; workId: string; workTitle?: string; draftRequestId?: string; fromRecipes?: boolean }
   // 作業ログの棚卸しモード（写真をまとめて選び、1 枚 = 1 作業として登録）
   | { name: 'workInventory' }
   // レシピ集（加工・料理の作業をジャンルごとに並べる。読むだけ）
@@ -221,11 +221,13 @@ function AppRoutes() {
   if (screen.name === 'workDetail') return <WorkDetailScreen go={go} workId={screen.workId} />;
   if (screen.name === 'workForm')   return (
     <WorkFormScreen
+      key={`${screen.mode}:${screen.mode === 'append' ? screen.workId : ''}:${screen.draftRequestId ?? ''}`}
       go={go}
       mode={screen.mode}
       workId={screen.mode === 'append' ? screen.workId : undefined}
       workTitle={screen.mode === 'append' ? screen.workTitle : undefined}
       draftRequestId={screen.draftRequestId}
+      fromRecipes={screen.mode === 'append' && screen.fromRecipes}
     />
   );
   if (screen.name === 'workInventory') return <WorkInventoryScreen go={go} />;

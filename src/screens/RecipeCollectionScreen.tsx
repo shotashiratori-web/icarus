@@ -7,6 +7,7 @@ import { searchWorkLogs } from '../api/workApi';
 import { TokenExpiredError } from '../api/icarusApi';
 import { RECIPE_HEADING } from '../utils/recipeContent';
 import { GENRE_LINE_PREFIX, GENRE_NAMES, autoGenre } from '../utils/recipeGenre';
+import { recipeSession } from '../utils/recipeSession';
 import type { WorkSearchItem, WorkSearchParams } from '../types/workLog';
 import type { Screen } from '../App';
 import styles from './RecipeCollectionScreen.module.css';
@@ -53,11 +54,14 @@ export function buildCollection(works: WorkSearchItem[], withRecipe: Set<string>
 
 export default function RecipeCollectionScreen({ go }: { go: (s: Screen) => void }) {
   const { idToken, handleTokenExpired } = useAuth();
-  const [items, setItems] = useState<CollectionItem[] | null>(null);
+  const [loaded, setLoaded] = useState<CollectionItem[] | null>(() => recipeSession.items());
   const [error, setError] = useState('');
-  const [genre, setGenre] = useState<string>('');
-  const [missingOnly, setMissingOnly] = useState(false);
-  const [filter, setFilter] = useState('');
+  const [genre, setGenre] = useState<string>(() => recipeSession.view().genre);
+  const [missingOnly, setMissingOnly] = useState(() => recipeSession.view().missingOnly);
+  const [filter, setFilter] = useState(() => recipeSession.view().filter);
+
+  // 送ったばかりの作業は、検索に出る前でも「レシピあり」にする
+  const items = useMemo(() => loaded?.map((x) => (recipeSession.isWritten(x.workId) ? { ...x, hasRecipe: true } : x)) ?? null, [loaded]);
 
   useEffect(() => {
     if (!idToken) return;
@@ -71,10 +75,12 @@ export default function RecipeCollectionScreen({ go }: { go: (s: Screen) => void
         ]);
         const explicit = new Map<string, string>();
         GENRE_NAMES.forEach((g, i) => byGenre[i].forEach((w) => { if (!explicit.has(w.workId)) explicit.set(w.workId, g); }));
-        if (alive) setItems(buildCollection(works, new Set(recipes.map((w) => w.workId)), explicit));
+        const built = buildCollection(works, new Set(recipes.map((w) => w.workId)), explicit);
+        recipeSession.setItems(built);
+        if (alive) setLoaded(built);
       } catch (e) {
         if (e instanceof TokenExpiredError) { handleTokenExpired(); return; }
-        if (alive) setError(e instanceof Error ? e.message : '読み込めませんでした');
+        if (alive && !recipeSession.items()) setError(e instanceof Error ? e.message : '読み込めませんでした');
       }
     })();
     return () => { alive = false; };
@@ -97,6 +103,12 @@ export default function RecipeCollectionScreen({ go }: { go: (s: Screen) => void
     return (items ?? []).filter((x) =>
       (!genre || x.genre === genre) && (!missingOnly || !x.hasRecipe) && words.every((w) => x.title.toLowerCase().includes(w)));
   }, [items, genre, missingOnly, filter]);
+
+  useEffect(() => { recipeSession.setView({ genre, missingOnly, filter }); }, [genre, missingOnly, filter]);
+  useEffect(() => { recipeSession.setOrder(shown.map((x) => ({ workId: x.workId, title: x.title }))); }, [shown]);
+
+  const write = (x: CollectionItem) =>
+    go({ name: 'workForm', mode: 'append', workId: x.workId, workTitle: x.title, fromRecipes: true });
 
   const total = items?.length ?? 0;
   const missingTotal = (items ?? []).filter((x) => !x.hasRecipe).length;
@@ -135,7 +147,7 @@ export default function RecipeCollectionScreen({ go }: { go: (s: Screen) => void
             {shown.length === 0 && <p className={styles.muted}>該当する作業はありません</p>}
             <ul className={styles.list}>
               {shown.map((x) => (
-                <li key={x.workId}>
+                <li key={x.workId} className={styles.row}>
                   <button className={styles.item} onClick={() => go({ name: 'workDetail', workId: x.workId })}>
                     {x.photoUrl
                       ? <img src={x.photoUrl} alt="" className={styles.photo} loading="lazy" />
@@ -149,10 +161,13 @@ export default function RecipeCollectionScreen({ go }: { go: (s: Screen) => void
                     </span>
                     </span>
                   </button>
+                  <button className={styles.writeBtn} onClick={() => write(x)} aria-label={`${x.title} のレシピを書く`}>
+                    ✏️<span>{x.hasRecipe ? '直す' : '書く'}</span>
+                  </button>
                 </li>
               ))}
             </ul>
-            <p className={styles.note}>ジャンルは作業名から自動で分けています。違う時は、レシピを入れる時にジャンルを選び直すと、ここに反映されます（✓ は選んだジャンル）。</p>
+            <p className={styles.note}>ジャンルは作業名から自動で分けています。違う時は、レシピを入れる時にジャンルを選び直すと、ここに反映されます（✓ は選んだジャンル）。✏️ から書くと、送った後そのまま次の作業へ進めます。</p>
           </>
         )}
       </main>
