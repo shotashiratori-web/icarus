@@ -45,3 +45,9 @@
 .muted { font-size:var(--font-size-sm); color:var(--color-text-sub); margin:0; }
 .error { font-size:var(--font-size-sm); color:var(--color-failed); margin:0; }
 .note { font-size:var(--font-size-xs); color:var(--color-text-sub); margin:var(--space-2) 0 0; }
+
+/* 同じ加工品のまとまり */
+.group { display:flex; flex-direction:column; gap:var(--space-2); }
+.subList { list-style:none; margin:0 0 0 var(--space-5); padding:0 0 0 var(--space-3); border-left:2px solid var(--color-border); display:flex; flex-direction:column; gap:var(--space-2); }
+.badgeCount { padding:1px var(--space-2); border-radius:var(--radius-sm); background:var(--color-bg); border:1px solid var(--color-border); color:var(--color-text); }
+.chevron { flex-shrink:0; font-size:var(--font-size-xs); color:var(--color-text-sub); }

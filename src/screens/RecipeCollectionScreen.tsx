@@ -8,6 +8,7 @@ import { TokenExpiredError } from '../api/icarusApi';
 import { RECIPE_HEADING } from '../utils/recipeContent';
 import { GENRE_LINE_PREFIX, GENRE_NAMES, autoGenre } from '../utils/recipeGenre';
 import { recipeSession } from '../utils/recipeSession';
+import { groupByProduct } from '../utils/recipeGroup';
 import type { WorkSearchItem, WorkSearchParams } from '../types/workLog';
 import type { Screen } from '../App';
 import styles from './RecipeCollectionScreen.module.css';
@@ -59,6 +60,12 @@ export default function RecipeCollectionScreen({ go }: { go: (s: Screen) => void
   const [genre, setGenre] = useState<string>(() => recipeSession.view().genre);
   const [missingOnly, setMissingOnly] = useState(() => recipeSession.view().missingOnly);
   const [filter, setFilter] = useState(() => recipeSession.view().filter);
+  const [openGroups, setOpenGroups] = useState<Set<string>>(new Set());
+  const toggleGroup = (key: string) => setOpenGroups((cur) => {
+    const next = new Set(cur);
+    if (next.has(key)) next.delete(key); else next.add(key);
+    return next;
+  });
 
   // 送ったばかりの作業は、検索に出る前でも「レシピあり」にする
   const items = useMemo(() => loaded?.map((x) => (recipeSession.isWritten(x.workId) ? { ...x, hasRecipe: true } : x)) ?? null, [loaded]);
@@ -107,6 +114,9 @@ export default function RecipeCollectionScreen({ go }: { go: (s: Screen) => void
   useEffect(() => { recipeSession.setView({ genre, missingOnly, filter }); }, [genre, missingOnly, filter]);
   useEffect(() => { recipeSession.setOrder(shown.map((x) => ({ workId: x.workId, title: x.title }))); }, [shown]);
 
+  // 同じ加工品（数字・％を除いた名前が同じ）を 1 つにまとめる。表示だけ
+  const groups = useMemo(() => groupByProduct(shown), [shown]);
+
   const write = (x: CollectionItem) =>
     go({ name: 'workForm', mode: 'append', workId: x.workId, workTitle: x.title, fromRecipes: true });
 
@@ -146,31 +156,70 @@ export default function RecipeCollectionScreen({ go }: { go: (s: Screen) => void
 
             {shown.length === 0 && <p className={styles.muted}>該当する作業はありません</p>}
             <ul className={styles.list}>
-              {shown.map((x) => (
-                <li key={x.workId} className={styles.row}>
-                  <button className={styles.item} onClick={() => go({ name: 'workDetail', workId: x.workId })}>
-                    {x.photoUrl
-                      ? <img src={x.photoUrl} alt="" className={styles.photo} loading="lazy" />
-                      : <span className={styles.photoPlaceholder}>🧂</span>}
-                    <span className={styles.itemBody}>
-                    <span className={styles.itemTitle}>{x.title}</span>
-                    <span className={styles.itemMeta}>
-                      {!genre && <span className={styles.genre}>{x.genre}{x.genreIsAuto ? '' : ' ✓'}</span>}
-                      <span className={x.hasRecipe ? styles.badgeOk : styles.badgeMissing}>{x.hasRecipe ? 'レシピあり' : '未記入'}</span>
-                      <span>{x.updated.slice(0, 10).replace(/-/g, '/')}</span>
-                    </span>
-                    </span>
-                  </button>
-                  <button className={styles.writeBtn} onClick={() => write(x)} aria-label={`${x.title} のレシピを書く`}>
-                    ✏️<span>{x.hasRecipe ? '直す' : '書く'}</span>
-                  </button>
-                </li>
-              ))}
+              {groups.map((g) => {
+                if (g.items.length === 1) return <Row key={g.items[0].workId} x={g.items[0]} showGenre={!genre} go={go} write={write} />;
+                const head = g.items[0]; // 新しい順なので先頭が最新
+                const open = openGroups.has(g.key);
+                const recipeCount = g.items.filter((x) => x.hasRecipe).length;
+                return (
+                  <li key={`group:${g.key}`} className={styles.group}>
+                    <button className={styles.item} onClick={() => toggleGroup(g.key)} aria-expanded={open}>
+                      <Thumb url={head.photoUrl} />
+                      <span className={styles.itemBody}>
+                        <span className={styles.itemTitle}>{head.title}</span>
+                        <span className={styles.itemMeta}>
+                          {!genre && <span className={styles.genre}>{head.genre}</span>}
+                          <span className={styles.badgeCount}>{g.items.length} 回</span>
+                          <span className={recipeCount > 0 ? styles.badgeOk : styles.badgeMissing}>
+                            {recipeCount > 0 ? `レシピ ${recipeCount}/${g.items.length}` : '未記入'}
+                          </span>
+                          <span>最新 {head.updated.slice(0, 10).replace(/-/g, '/')}</span>
+                        </span>
+                      </span>
+                      <span className={styles.chevron}>{open ? '▲' : '▼'}</span>
+                    </button>
+                    {open && (
+                      <ul className={styles.subList}>
+                        {g.items.map((x) => <Row key={x.workId} x={x} showGenre={false} go={go} write={write} />)}
+                      </ul>
+                    )}
+                  </li>
+                );
+              })}
             </ul>
-            <p className={styles.note}>ジャンルは作業名から自動で分けています。違う時は、レシピを入れる時にジャンルを選び直すと、ここに反映されます（✓ は選んだジャンル）。✏️ から書くと、送った後そのまま次の作業へ進めます。</p>
+            <p className={styles.note}>ジャンルは作業名から自動で分けています。違う時は、レシピを入れる時にジャンルを選び直すと、ここに反映されます（✓ は選んだジャンル）。✏️ から書くと、送った後そのまま次の作業へ進めます。同じ加工品（名前の数字・％を除くと同じ）は 1 つにまとめ、押すと各回が開きます。</p>
           </>
         )}
       </main>
     </div>
+  );
+}
+
+function Thumb({ url }: { url: string }) {
+  return url
+    ? <img src={url} alt="" className={styles.photo} loading="lazy" />
+    : <span className={styles.photoPlaceholder}>🧂</span>;
+}
+
+function Row({ x, showGenre, go, write }: {
+  x: CollectionItem; showGenre: boolean; go: (s: Screen) => void; write: (x: CollectionItem) => void;
+}) {
+  return (
+    <li className={styles.row}>
+      <button className={styles.item} onClick={() => go({ name: 'workDetail', workId: x.workId })}>
+        <Thumb url={x.photoUrl} />
+        <span className={styles.itemBody}>
+          <span className={styles.itemTitle}>{x.title}</span>
+          <span className={styles.itemMeta}>
+            {showGenre && <span className={styles.genre}>{x.genre}{x.genreIsAuto ? '' : ' ✓'}</span>}
+            <span className={x.hasRecipe ? styles.badgeOk : styles.badgeMissing}>{x.hasRecipe ? 'レシピあり' : '未記入'}</span>
+            <span>{x.updated.slice(0, 10).replace(/-/g, '/')}</span>
+          </span>
+        </span>
+      </button>
+      <button className={styles.writeBtn} onClick={() => write(x)} aria-label={`${x.title} のレシピを書く`}>
+        ✏️<span>{x.hasRecipe ? '直す' : '書く'}</span>
+      </button>
+    </li>
   );
 }
