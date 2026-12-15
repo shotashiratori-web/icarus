@@ -13,6 +13,8 @@ import { autoGenre } from '../utils/recipeGenre';
 import { recipeSession } from '../utils/recipeSession';
 import { recipesOf } from '../components/RecipePicker';
 import { fetchWorkDetail } from '../api/workApi';
+import Lightbox from '../components/Lightbox';
+import type { WorkPhoto } from '../types/workLog';
 import styles from './WorkFormScreen.module.css';
 
 type Phase = 'form' | 'confirm' | 'sending' | 'complete';
@@ -87,14 +89,19 @@ export default function WorkFormScreen({ go, mode, workId, workTitle, draftReque
     });
   }, [draftRequestId]);
 
-  // レシピ集から来た時は、この作業のいちばん新しいレシピを最初から入れておく（直して送れば新しい版になる）
+  // 記録を追加の時は作業の写真を上に並べて見ながら書ける。
+  // レシピ集から来た時は、この作業のいちばん新しいレシピも最初から入れておく（直して送れば新しい版になる）
+  const [workPhotos, setWorkPhotos] = useState<WorkPhoto[]>([]);
+  const [photoIndex, setPhotoIndex] = useState<number | null>(null);
   const prefillTriedRef = useRef(false);
   const prefilledRef = useRef<RecipeData | null>(null); // 入れたまま何も変えていなければ下書きにしない
   useEffect(() => {
-    if (!fromRecipes || draftRequestId || !workId || !idToken || prefillTriedRef.current) return;
+    if (mode !== 'append' || !workId || !idToken || prefillTriedRef.current) return;
     prefillTriedRef.current = true;
     fetchWorkDetail(workId, idToken)
       .then((detail) => {
+        setWorkPhotos(detail.photos ?? []);
+        if (!fromRecipes || draftRequestId) return;
         const latest = recipesOf(detail)[0];
         if (!latest) return;
         const r = parseRecipe(latest.text);
@@ -105,7 +112,7 @@ export default function WorkFormScreen({ go, mode, workId, workTitle, draftReque
         });
       })
       .catch(() => { /* 読めなくても空から書ける */ });
-  }, [fromRecipes, draftRequestId, workId, idToken]);
+  }, [mode, fromRecipes, draftRequestId, workId, idToken]);
 
   // ジャンルは選ばれていなければ作業名から自動（送る文章・下書きにはこの値を入れる）
   const suggestedGenre = autoGenre(mode === 'create' ? title : workTitle ?? '');
@@ -243,6 +250,20 @@ export default function WorkFormScreen({ go, mode, workId, workTitle, draftReque
         </header>
 
         <main className={styles.formMain}>
+          {workPhotos.length > 0 && (
+            <div className={styles.fieldLabel}>
+              この作業の写真（{workPhotos.length}）
+              <div className={styles.workPhotoStrip}>
+                {workPhotos.map((p, i) => (
+                  <button key={`${p.photoUrl}:${i}`} type="button" className={styles.workPhotoBtn} onClick={() => setPhotoIndex(i)} aria-label={`写真 ${i + 1} を大きく見る`}>
+                    <img src={p.photoUrl} alt="" className={styles.workPhotoThumb} loading="lazy" />
+                  </button>
+                ))}
+              </div>
+            </div>
+          )}
+          <Lightbox photos={workPhotos.map((p) => ({ url: p.photoUrl, caption: p.caption || undefined }))} index={photoIndex} setIndex={setPhotoIndex} />
+
           {mode === 'create' && (
             <label className={styles.fieldLabel}>
               タイトル <span className={styles.required}>*</span>

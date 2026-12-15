@@ -339,3 +339,8 @@
 }
 
 .hidden { display: none; }
+
+/* 記録を追加: この作業の写真（押すと大きく見る） */
+.workPhotoStrip { display:flex; gap:var(--space-2); overflow-x:auto; padding:var(--space-1) 0; -webkit-overflow-scrolling:touch; }
+.workPhotoBtn { flex-shrink:0; padding:0; border:1px solid var(--color-border); border-radius:var(--radius-sm); overflow:hidden; cursor:pointer; background:none; }
+.workPhotoThumb { width:96px; height:96px; object-fit:cover; display:block; }
