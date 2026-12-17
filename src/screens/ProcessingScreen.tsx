@@ -7,6 +7,7 @@ import {
 import { listWorkLogDrafts, type WorkLogDraft } from '../db/localDB';
 import { useSubmissionQueue } from '../submission/queueStore';
 import type { WorkLogSubmissionPayload } from '../submission/adapters/workLogAdapter';
+import { recipeSession } from '../utils/recipeSession';
 import type { Screen } from '../App';
 import styles from './ProcessingScreen.module.css';
 
@@ -125,7 +126,7 @@ export default function ProcessingScreen({ go }: Props) {
         <button className={styles.inventoryBtn} onClick={() => go({ name: 'workInventory' })}>
           📷 棚卸しモード（まとめて登録）
         </button>
-        <button className={styles.inventoryBtn} onClick={() => go({ name: 'recipeCollection' })}>
+        <button className={styles.inventoryBtn} onClick={() => { recipeSession.setBackTo('processing'); go({ name: 'recipeCollection' }); }}>
           📖 レシピ集（ジャンル別）
         </button>
 

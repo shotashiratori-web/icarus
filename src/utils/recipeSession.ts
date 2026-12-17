@@ -10,6 +10,7 @@ let cachedItems: CollectionItem[] | null = null;
 let view: RecipeView = { genre: '', missingOnly: false, filter: '' };
 let order: { workId: string; title: string }[] = [];
 const written = new Set<string>();
+let backTo: 'processing' | 'zukan' = 'processing'; // レシピ集の「←」の戻り先（加工から／図鑑から）
 let flash = ''; // 次のフォームの上に一度だけ出す一言（「保存しました」など）
 
 export const recipeSession = {
@@ -20,6 +21,8 @@ export const recipeSession = {
   setOrder: (o: { workId: string; title: string }[]) => { order = o; },
   markWritten: (workId: string) => { written.add(workId); },
   isWritten: (workId: string) => written.has(workId),
+  setBackTo: (to: 'processing' | 'zukan') => { backTo = to; },
+  backTo: () => backTo,
   setFlash: (text: string) => { flash = text; },
   takeFlash: () => { const t = flash; flash = ''; return t; },
   // 今の並びで workId の次。「未記入だけ」の時は、書き終えたものを飛ばす

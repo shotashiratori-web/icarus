@@ -126,7 +126,9 @@ export default function RecipeCollectionScreen({ go }: { go: (s: Screen) => void
   return (
     <div className={styles.root}>
       <header className={styles.header}>
-        <button className={styles.back} onClick={() => go({ name: 'processing' })}>← 加工</button>
+        {recipeSession.backTo() === 'zukan'
+          ? <button className={styles.back} onClick={() => go({ name: 'zukan' })}>← 図鑑</button>
+          : <button className={styles.back} onClick={() => go({ name: 'processing' })}>← 加工</button>}
         <span className={styles.title}>📖 レシピ集</span>
       </header>
 

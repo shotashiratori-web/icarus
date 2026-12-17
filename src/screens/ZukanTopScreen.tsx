@@ -1,3 +1,4 @@
+import { recipeSession } from '../utils/recipeSession';
 import type { Screen } from '../App';
 import styles from './ZukanTopScreen.module.css';
 
@@ -15,7 +16,8 @@ export default function ZukanTopScreen({ go }: Props) {
     { icon: '🌱', label: 'フィールド', ready: true, onOpen: () => go({ name: 'zukanFieldMap', from: { name: 'zukan' } }) },
     { icon: '🍷', label: 'ワイン', ready: true, onOpen: () => go({ name: 'wineList' }) },
     { icon: '🍅', label: '食材', ready: true, onOpen: () => go({ name: 'foodEncyclopediaList' }) },
-    { icon: '🧂', label: '加工', ready: false },
+    // 加工図鑑 = レシピ集（作業ログのレシピをそのまま図鑑にする。食材図鑑がフィールドログから作られるのと同じ考え方）
+    { icon: '🧂', label: '加工', ready: true, onOpen: () => { recipeSession.setBackTo('zukan'); go({ name: 'recipeCollection' }); } },
     { icon: '🍽', label: '料理', ready: false },
   ];
 
