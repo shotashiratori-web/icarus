@@ -168,12 +168,8 @@ export default function WorkFormScreen({ go, mode, workId, workTitle, draftReque
   const canProceed = errors.length === 0;
 
   // ── 送信 ─────────────────────────────────────────────────
-  const send = async () => {
-    if (!idToken) {
-      handleTokenExpired();
-      return;
-    }
-    setPhase('sending');
+  // 送る本体。結果を SendOutcome で返す（画面の切り替えは呼ぶ側）
+  const submit = async (token: string): Promise<SendOutcome> => {
     rememberIngredientNames(recipe);
 
     // adapterが読むdraftを、送信直前の最新値で確実に確定させる（autosave effectとの競合を避ける保険）
@@ -188,19 +184,55 @@ export default function WorkFormScreen({ go, mode, workId, workTitle, draftReque
       payload: { requestId },
       title: mode === 'create' ? (title || '新しい作業') : `記録を追加: ${workId ?? ''}`,
       displayDate: datetime,
-      idToken,
+      idToken: token,
     });
 
     if (fromRecipes && workId && !recipeIsEmpty(recipe)) recipeSession.markWritten(workId);
-    if (outcome.ok) {
-      setOutcome({ kind: 'success', result: outcome.result });
-    } else if (outcome.item.lastError?.retryable === false) {
-      setOutcome({ kind: 'blocked', message: outcome.item.lastError.technicalDetail || outcome.item.lastError.description });
-    } else {
-      setOutcome({ kind: 'queued' });
+    if (outcome.ok) return { kind: 'success', result: outcome.result };
+    if (outcome.item.lastError?.retryable === false) {
+      return { kind: 'blocked', message: outcome.item.lastError.technicalDetail || outcome.item.lastError.description };
     }
+    return { kind: 'queued' };
+  };
+
+  const send = async () => {
+    if (!idToken) {
+      handleTokenExpired();
+      return;
+    }
+    setPhase('sending');
+    setOutcome(await submit(idToken));
     setPhase('complete');
   };
+
+  // レシピ集から: 確認画面・完了画面を通さず、保存したらすぐ次の作業のフォームへ
+  const nextWork = fromRecipes && workId ? recipeSession.next(workId) : null;
+  const goNext = () => go(nextWork
+    ? { name: 'workForm', mode: 'append', workId: nextWork.workId, workTitle: nextWork.title, fromRecipes: true }
+    : { name: 'recipeCollection' });
+  const [savingNext, setSavingNext] = useState(false);
+  const unchangedPrefill = recipe === prefilledRef.current && !content.trim() && !photoBase64 && !caption.trim();
+  const saveAndNext = async () => {
+    if (!idToken) { handleTokenExpired(); return; }
+    if (unchangedPrefill) { // 前のレシピを入れたまま何も変えていない → 同じものを二重に送らない
+      recipeSession.setFlash(`「${workTitle ?? workId}」は変更がないので保存しませんでした`);
+      goNext();
+      return;
+    }
+    setSavingNext(true);
+    const result = await submit(idToken);
+    setSavingNext(false);
+    if (result.kind === 'blocked') { setOutcome(result); setPhase('complete'); return; }
+    recipeSession.setFlash(result.kind === 'success'
+      ? `✓「${workTitle ?? workId}」のレシピを保存しました`
+      : `「${workTitle ?? workId}」は端末に保存しました（通信が戻ると自動で送ります）`);
+    goNext();
+  };
+  const skipToNext = () => {
+    recipeSession.setFlash(`「${workTitle ?? workId}」はとばしました`);
+    goNext();
+  };
+  const [flash] = useState(() => (fromRecipes ? recipeSession.takeFlash() : ''));
 
   const startAnother = () => {
     setRequestId(crypto.randomUUID());
@@ -250,6 +282,7 @@ export default function WorkFormScreen({ go, mode, workId, workTitle, draftReque
         </header>
 
         <main className={styles.formMain}>
+          {flash && <p className={styles.flash}>{flash}</p>}
           {workPhotos.length > 0 && (
             <div className={styles.fieldLabel}>
               この作業の写真（{workPhotos.length}）
@@ -351,9 +384,21 @@ export default function WorkFormScreen({ go, mode, workId, workTitle, draftReque
         </main>
 
         <footer className={styles.footer}>
-          <button className={styles.primaryBtn} disabled={!canProceed} onClick={() => setPhase('confirm')}>
-            確認へ →
-          </button>
+          {fromRecipes ? (
+            <>
+              <button className={styles.primaryBtn} disabled={!canProceed || savingNext} onClick={saveAndNext}>
+                {savingNext ? '保存中…' : nextWork ? `保存して次へ →（${nextWork.title}）` : '保存してレシピ集へ'}
+              </button>
+              <div className={styles.footerRow}>
+                <button className={styles.linkBtn} disabled={savingNext} onClick={skipToNext}>{nextWork ? 'とばして次へ' : 'とばしてレシピ集へ'}</button>
+                <button className={styles.linkBtn} disabled={!canProceed || savingNext} onClick={() => setPhase('confirm')}>確認画面で見る</button>
+              </div>
+            </>
+          ) : (
+            <button className={styles.primaryBtn} disabled={!canProceed} onClick={() => setPhase('confirm')}>
+              確認へ →
+            </button>
+          )}
           {errors.length > 0 && <p className={styles.footerHint}>未入力: {errors.join('・')}</p>}
         </footer>
       </div>
