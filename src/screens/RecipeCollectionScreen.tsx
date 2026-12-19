@@ -9,6 +9,8 @@ import { RECIPE_HEADING } from '../utils/recipeContent';
 import { GENRE_LINE_PREFIX, GENRE_NAMES, autoGenre } from '../utils/recipeGenre';
 import { recipeSession } from '../utils/recipeSession';
 import { groupByProduct } from '../utils/recipeGroup';
+import { compareKana } from '../utils/kanaSort';
+import type { RecipeSort } from '../utils/recipeSession';
 import type { WorkSearchItem, WorkSearchParams } from '../types/workLog';
 import type { Screen } from '../App';
 import styles from './RecipeCollectionScreen.module.css';
@@ -60,6 +62,7 @@ export default function RecipeCollectionScreen({ go }: { go: (s: Screen) => void
   const [genre, setGenre] = useState<string>(() => recipeSession.view().genre);
   const [missingOnly, setMissingOnly] = useState(() => recipeSession.view().missingOnly);
   const [filter, setFilter] = useState(() => recipeSession.view().filter);
+  const [sort, setSort] = useState<RecipeSort>(() => recipeSession.view().sort ?? 'recent');
   const [openGroups, setOpenGroups] = useState<Set<string>>(new Set());
   const toggleGroup = (key: string) => setOpenGroups((cur) => {
     const next = new Set(cur);
@@ -107,11 +110,13 @@ export default function RecipeCollectionScreen({ go }: { go: (s: Screen) => void
 
   const shown = useMemo(() => {
     const words = filter.trim().toLowerCase().split(/\s+/).filter(Boolean);
-    return (items ?? []).filter((x) =>
+    const list = (items ?? []).filter((x) =>
       (!genre || x.genre === genre) && (!missingOnly || !x.hasRecipe) && words.every((w) => x.title.toLowerCase().includes(w)));
-  }, [items, genre, missingOnly, filter]);
+    // 50音順: 名前の読みの順、同じ名前の中は新しい順（items は新しい順に並んでいる）
+    return sort === 'kana' ? [...list].sort((a, b) => compareKana(a.title, b.title)) : list;
+  }, [items, genre, missingOnly, filter, sort]);
 
-  useEffect(() => { recipeSession.setView({ genre, missingOnly, filter }); }, [genre, missingOnly, filter]);
+  useEffect(() => { recipeSession.setView({ genre, missingOnly, filter, sort }); }, [genre, missingOnly, filter, sort]);
   useEffect(() => { recipeSession.setOrder(shown.map((x) => ({ workId: x.workId, title: x.title }))); }, [shown]);
 
   // 同じ加工品（数字・％を除いた名前が同じ）を 1 つにまとめる。表示だけ
@@ -150,6 +155,11 @@ export default function RecipeCollectionScreen({ go }: { go: (s: Screen) => void
 
             <div className={styles.tools}>
               <input className={styles.filter} placeholder="作業名で絞る" value={filter} onChange={(e) => setFilter(e.target.value)} />
+              <div className={styles.sortRow} role="group" aria-label="並べ方">
+                <span>並べ方</span>
+                <button className={`${styles.tab} ${sort === 'recent' ? styles.tabOn : ''}`} aria-pressed={sort === 'recent'} onClick={() => setSort('recent')}>新しい順</button>
+                <button className={`${styles.tab} ${sort === 'kana' ? styles.tabOn : ''}`} aria-pressed={sort === 'kana'} onClick={() => setSort('kana')}>50音順</button>
+              </div>
               <label className={styles.toggle}>
                 <input type="checkbox" checked={missingOnly} onChange={(e) => setMissingOnly(e.target.checked)} />
                 レシピ未記入だけ（{genre ? counts.get(genre)?.missing ?? 0 : missingTotal}）

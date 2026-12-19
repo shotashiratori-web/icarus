@@ -4,7 +4,8 @@
 // - 送ったばかりの作業は、検索に出る前でも「レシピあり」として扱う
 import type { CollectionItem } from '../screens/RecipeCollectionScreen';
 
-export interface RecipeView { genre: string; missingOnly: boolean; filter: string }
+export type RecipeSort = 'recent' | 'kana';
+export interface RecipeView { genre: string; missingOnly: boolean; filter: string; sort?: RecipeSort }
 
 let cachedItems: CollectionItem[] | null = null;
 let view: RecipeView = { genre: '', missingOnly: false, filter: '' };
