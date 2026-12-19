@@ -10,12 +10,14 @@ import { GENRE_LINE_PREFIX, GENRE_NAMES, autoGenre } from '../utils/recipeGenre'
 import { recipeSession } from '../utils/recipeSession';
 import { groupByProduct, productKey } from '../utils/recipeGroup';
 import { compareKana } from '../utils/kanaSort';
+import { LINK_HEADING, loadParents, setParent } from '../utils/recipeLinks';
 import type { RecipeSort } from '../utils/recipeSession';
 import type { WorkSearchItem } from '../types/workLog';
 import type { Screen } from '../App';
 import styles from './RecipeCollectionScreen.module.css';
 
 const RECIPE_TYPES = ['加工研究', '料理研究'];
+let parentsCache: Map<string, string> | null = null; // 子 → まとめ先（画面を行き来しても読み直しで待たせない）
 
 export interface CollectionItem {
   workId: string;
@@ -54,6 +56,18 @@ export default function RecipeCollectionScreen({ go }: { go: (s: Screen) => void
   const [filter, setFilter] = useState(() => recipeSession.view().filter);
   const [sort, setSort] = useState<RecipeSort>(() => recipeSession.view().sort ?? 'recent');
   const [openGroups, setOpenGroups] = useState<Set<string>>(new Set());
+  // 整理する（副産物などを、自分でまとめ先の加工品の下に入れる）
+  const [parents, setParents] = useState<Map<string, string>>(() => parentsCache ?? new Map());
+  const [organizing, setOrganizing] = useState(false);
+  const [selected, setSelected] = useState<Set<string>>(new Set());
+  const [choosingMain, setChoosingMain] = useState(false);
+  const [busy, setBusy] = useState(false);
+  const [message, setMessage] = useState('');
+  const toggleSelect = (id: string) => setSelected((cur) => {
+    const next = new Set(cur);
+    if (next.has(id)) next.delete(id); else next.add(id);
+    return next;
+  });
   const toggleGroup = (key: string) => setOpenGroups((cur) => {
     const next = new Set(cur);
     if (next.has(key)) next.delete(key); else next.add(key);
@@ -87,6 +101,24 @@ export default function RecipeCollectionScreen({ go }: { go: (s: Screen) => void
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [idToken]);
 
+  // まとめ（【まとめ】の記録）を読む。一覧とは別に読むので、一覧は先に出る
+  useEffect(() => {
+    if (!idToken) return;
+    let alive = true;
+    (async () => {
+      try {
+        const linked = await searchAllWorkLogs(idToken, { query: LINK_HEADING });
+        const map = await loadParents(idToken, linked.map((w) => w.workId));
+        parentsCache = map;
+        if (alive) setParents(map);
+      } catch (e) {
+        if (e instanceof TokenExpiredError) handleTokenExpired();
+      }
+    })();
+    return () => { alive = false; };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [idToken]);
+
   const counts = useMemo(() => {
     const m = new Map<string, { all: number; missing: number }>();
     for (const x of items ?? []) {
@@ -111,7 +143,71 @@ export default function RecipeCollectionScreen({ go }: { go: (s: Screen) => void
 
   // 加工品ごと: 同じ加工品（名前の数字・％を除くと同じ。仕込みの回違い）だけを 1 つにまとめる。表示だけ。
   // 副産物など関連する加工品のまとめは、ユーザーが自分で決める（素材での自動まとめは 2026-12-20 にやめた）
-  const groups = useMemo(() => groupByProduct(shown, productKey), [shown]);
+  // まとめた子は、まとめ先（たどった一番上）の下に入れる。まとめ先が今の絞り込みで見えない時は、子もそのまま並べる
+  const { groups, childrenOf } = useMemo(() => {
+    const visible = new Set(shown.map((x) => x.workId));
+    const rootOf = (id: string) => {
+      let cur = id;
+      const seen = new Set<string>([cur]);
+      for (let p = parents.get(cur); p && visible.has(p) && !seen.has(p); p = parents.get(cur)) { seen.add(p); cur = p; }
+      return cur;
+    };
+    const kids = new Map<string, CollectionItem[]>();
+    const top: CollectionItem[] = [];
+    for (const x of shown) {
+      const root = rootOf(x.workId);
+      if (root === x.workId) top.push(x);
+      else kids.set(root, [...(kids.get(root) ?? []), x]);
+    }
+    return { groups: groupByProduct(top, productKey), childrenOf: (id: string) => kids.get(id) ?? [] };
+  }, [shown, parents]);
+
+  const selectedItems = shown.filter((x) => selected.has(x.workId));
+  const finishOrganizing = () => { setOrganizing(false); setSelected(new Set()); setChoosingMain(false); };
+
+  const linkTo = async (main: CollectionItem) => {
+    if (!idToken) return;
+    const children = selectedItems.filter((x) => x.workId !== main.workId);
+    setBusy(true);
+    setMessage('');
+    const next = new Map(parents);
+    let done = 0;
+    try {
+      for (const c of children) {
+        await setParent(idToken, c.workId, main.workId, main.title);
+        next.set(c.workId, main.workId);
+        done += 1;
+      }
+      setMessage(`「${main.title}」の下に ${done} 件まとめました`);
+      setOpenGroups((cur) => new Set(cur).add(`id:${main.workId}`));
+      finishOrganizing();
+    } catch (e) {
+      if (e instanceof TokenExpiredError) { handleTokenExpired(); return; }
+      setMessage(`${done} 件まとめたところで止まりました: ${e instanceof Error ? e.message : '送れませんでした'}`);
+    } finally {
+      parentsCache = next;
+      setParents(next);
+      setBusy(false);
+    }
+  };
+
+  const unlink = async (child: CollectionItem) => {
+    if (!idToken || !window.confirm(`「${child.title}」をまとめから外しますか？`)) return;
+    setBusy(true);
+    try {
+      await setParent(idToken, child.workId, null);
+      const next = new Map(parents);
+      next.delete(child.workId);
+      parentsCache = next;
+      setParents(next);
+      setMessage(`「${child.title}」をまとめから外しました`);
+    } catch (e) {
+      if (e instanceof TokenExpiredError) { handleTokenExpired(); return; }
+      setMessage(e instanceof Error ? e.message : '外せませんでした');
+    } finally {
+      setBusy(false);
+    }
+  };
 
   const write = (x: CollectionItem) =>
     go({ name: 'workForm', mode: 'append', workId: x.workId, workTitle: x.title, fromRecipes: true });
@@ -157,40 +253,74 @@ export default function RecipeCollectionScreen({ go }: { go: (s: Screen) => void
               </label>
             </div>
 
+            <div className={styles.organizeRow}>
+              {!organizing
+                ? <button className={styles.organizeBtn} onClick={() => { setOrganizing(true); setMessage(''); }}>🗂 整理する（副産物などをまとめる）</button>
+                : <span className={styles.organizeHint}>まとめたい加工品を選んで「まとめる」。まとめ先は次に選びます</span>}
+            </div>
+            {message && <p className={styles.message}>{message}</p>}
+
             {shown.length === 0 && <p className={styles.muted}>該当する作業はありません</p>}
             <ul className={styles.list}>
               {groups.map((g) => {
-                if (g.items.length === 1) return <Row key={g.items[0].workId} x={g.items[0]} showGenre={!genre} go={go} write={write} />;
+                const kids = g.items.flatMap((x) => childrenOf(x.workId));
+                const rowProps = { showGenre: !genre, go, write, organizing, selected, toggleSelect };
+                if (g.items.length === 1 && kids.length === 0) return <Row key={g.items[0].workId} x={g.items[0]} {...rowProps} />;
                 const head = g.items[0]; // 新しい順なので先頭が最新
-                const open = openGroups.has(g.key);
+                const key = g.items.length === 1 ? `id:${head.workId}` : g.key;
+                const open = openGroups.has(key);
                 const recipeCount = g.items.filter((x) => x.hasRecipe).length;
                 return (
-                  <li key={`group:${g.key}`} className={styles.group}>
-                    <button className={styles.item} onClick={() => toggleGroup(g.key)} aria-expanded={open}>
+                  <li key={`group:${key}`} className={styles.group}>
+                    <button className={styles.item} onClick={() => toggleGroup(key)} aria-expanded={open}>
                       <Thumb url={head.photoUrl} />
                       <span className={styles.itemBody}>
                         <span className={styles.itemTitle}>{head.title}</span>
                         <span className={styles.itemMeta}>
                           {!genre && <span className={styles.genre}>{head.genre}</span>}
-                          <span className={styles.badgeCount}>{g.items.length} 回</span>
+                          {g.items.length > 1 && <span className={styles.badgeCount}>{g.items.length} 回</span>}
+                          {kids.length > 0 && <span className={styles.badgeCount}>まとめ {kids.length}</span>}
                           <span className={recipeCount > 0 ? styles.badgeOk : styles.badgeMissing}>
-                            {recipeCount > 0 ? `レシピ ${recipeCount}/${g.items.length}` : '未記入'}
+                            {g.items.length > 1 ? (recipeCount > 0 ? `レシピ ${recipeCount}/${g.items.length}` : '未記入') : (recipeCount > 0 ? 'レシピあり' : '未記入')}
                           </span>
-                          <span>最新 {head.updated.slice(0, 10).replace(/-/g, '/')}</span>
+                          <span>{g.items.length > 1 ? '最新 ' : ''}{head.updated.slice(0, 10).replace(/-/g, '/')}</span>
                         </span>
                       </span>
                       <span className={styles.chevron}>{open ? '▲' : '▼'}</span>
                     </button>
                     {open && (
                       <ul className={styles.subList}>
-                        {g.items.map((x) => <Row key={x.workId} x={x} showGenre={false} go={go} write={write} />)}
+                        {g.items.map((x) => <Row key={x.workId} x={x} {...rowProps} showGenre={false} />)}
+                        {kids.map((x) => (
+                          <Row key={x.workId} x={x} {...rowProps} showGenre={false} isChild onUnlink={organizing ? () => unlink(x) : undefined} />
+                        ))}
                       </ul>
                     )}
                   </li>
                 );
               })}
             </ul>
-            <p className={styles.note}>ジャンルは作業名から自動で分けています。違う時は、レシピを入れる時にジャンルを選び直すと、ここに反映されます（✓ は選んだジャンル）。✏️ から書くと、送った後そのまま次の作業へ進めます。同じ加工品（名前の数字・％を除くと同じ）は 1 つにまとめ、押すと各回が開きます。</p>
+
+            {organizing && (
+              <div className={styles.organizeBar}>
+                {!choosingMain ? (
+                  <>
+                    <span>{selected.size} 件選択中</span>
+                    <button className={styles.organizeMain} disabled={selected.size < 2 || busy} onClick={() => setChoosingMain(true)}>まとめる</button>
+                    <button className={styles.organizeCancel} disabled={busy} onClick={finishOrganizing}>終わる</button>
+                  </>
+                ) : (
+                  <div className={styles.chooser}>
+                    <span>どれをまとめ先（親）にしますか？ ほかはこの下に入ります</span>
+                    {selectedItems.map((x) => (
+                      <button key={x.workId} className={styles.chooseBtn} disabled={busy} onClick={() => linkTo(x)}>{busy ? '送っています…' : x.title}</button>
+                    ))}
+                    <button className={styles.organizeCancel} disabled={busy} onClick={() => setChoosingMain(false)}>選び直す</button>
+                  </div>
+                )}
+              </div>
+            )}
+            <p className={styles.note}>ジャンルは作業名から自動で分けています。違う時は、レシピを入れる時にジャンルを選び直すと、ここに反映されます（✓ は選んだジャンル）。✏️ から書くと、送った後そのまま次の作業へ進めます。同じ加工品（名前の数字・％を除くと同じ）は 1 つにまとめ、押すと各回が開きます。「整理する」でまとめた加工品は、まとめ先の下に入ります（その作業の記録に【まとめ】が 1 件残ります）。</p>
           </>
         )}
       </main>
@@ -204,15 +334,23 @@ function Thumb({ url }: { url: string }) {
     : <span className={styles.photoPlaceholder}>🧂</span>;
 }
 
-function Row({ x, showGenre, go, write }: {
+function Row({ x, showGenre, go, write, organizing, selected, toggleSelect, isChild, onUnlink }: {
   x: CollectionItem; showGenre: boolean; go: (s: Screen) => void; write: (x: CollectionItem) => void;
+  organizing: boolean; selected: Set<string>; toggleSelect: (id: string) => void;
+  isChild?: boolean; onUnlink?: () => void;
 }) {
+  const isSel = selected.has(x.workId);
   return (
-    <li className={styles.row}>
-      <button className={styles.item} onClick={() => go({ name: 'workDetail', workId: x.workId, from: { name: 'recipeCollection' } })}>
+    <li className={`${styles.row} ${isChild ? styles.childRow : ''}`}>
+      <button
+        className={`${styles.item} ${organizing && isSel ? styles.itemSelected : ''}`}
+        aria-pressed={organizing ? isSel : undefined}
+        onClick={() => (organizing ? toggleSelect(x.workId) : go({ name: 'workDetail', workId: x.workId, from: { name: 'recipeCollection' } }))}
+      >
+        {organizing && <span className={styles.check}>{isSel ? '☑' : '☐'}</span>}
         <Thumb url={x.photoUrl} />
         <span className={styles.itemBody}>
-          <span className={styles.itemTitle}>{x.title}</span>
+          <span className={styles.itemTitle}>{isChild ? '↳ ' : ''}{x.title}</span>
           <span className={styles.itemMeta}>
             {showGenre && <span className={styles.genre}>{x.genre}{x.genreIsAuto ? '' : ' ✓'}</span>}
             <span className={x.hasRecipe ? styles.badgeOk : styles.badgeMissing}>{x.hasRecipe ? 'レシピあり' : '未記入'}</span>
@@ -220,9 +358,13 @@ function Row({ x, showGenre, go, write }: {
           </span>
         </span>
       </button>
-      <button className={styles.writeBtn} onClick={() => write(x)} aria-label={`${x.title} のレシピを書く`}>
-        ✏️<span>{x.hasRecipe ? '直す' : '書く'}</span>
-      </button>
+      {onUnlink ? (
+        <button className={styles.writeBtn} onClick={onUnlink} aria-label={`${x.title} をまとめから外す`}>✂️<span>外す</span></button>
+      ) : !organizing && (
+        <button className={styles.writeBtn} onClick={() => write(x)} aria-label={`${x.title} のレシピを書く`}>
+          ✏️<span>{x.hasRecipe ? '直す' : '書く'}</span>
+        </button>
+      )}
     </li>
   );
 }
