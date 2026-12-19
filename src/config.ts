@@ -17,6 +17,10 @@ export const WORK_SUBMIT_URL = `${WORKER_URL}/work`;
 export function workEntryVoidUrl(workId: string, sheetRow: number): string {
   return `${WORKER_URL}/work/${encodeURIComponent(workId)}/entries/${sheetRow}/void`;
 }
+export function workTitleUrl(workId: string): string {
+  return `${WORKER_URL}/work/${encodeURIComponent(workId)}/title`;
+}
+
 export function workEntryCorrectUrl(workId: string, sheetRow: number): string {
   return `${WORKER_URL}/work/${encodeURIComponent(workId)}/entries/${sheetRow}/correct`;
 }

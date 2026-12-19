@@ -1,8 +1,9 @@
 import { useEffect, useState } from 'react';
 import {
   fetchWorkDetail, voidWorkEntry, correctWorkEntry, WorkNotFoundError, NetworkUnknownError,
-  WorkCorrectionConflictError,
+  WorkCorrectionConflictError, renameWork, WorkTitleConflictError,
 } from '../api/workApi';
+import { recipeSession } from '../utils/recipeSession';
 import { TokenExpiredError } from '../api/icarusApi';
 import { useAuth } from '../context/AuthContext';
 import type { WorkDetail, WorkEntry } from '../types/workLog';
@@ -46,6 +47,12 @@ export default function WorkDetailScreen({ go, workId }: Props) {
   const [state, setState] = useState<LoadState>('loading');
   const [errorMessage, setErrorMessage] = useState('');
   const [galleryIndex, setGalleryIndex] = useState<number | null>(null);
+
+  // 題名の変更（作業マスターと D1 を書き換える。スタッフ全員）
+  const [renaming, setRenaming] = useState(false);
+  const [renameText, setRenameText] = useState('');
+  const [renameSaving, setRenameSaving] = useState(false);
+  const [renameError, setRenameError] = useState('');
 
   // Work Log Void v1。成功後は該当entryを即座にローカルから隠す（楽観的非表示、Cron待ちのUXギャップを埋める）。
   // 失敗時はvoidingSheetRowByで押していたentryだけ元に戻し、その場でエラーを表示する
@@ -237,6 +244,28 @@ export default function WorkDetailScreen({ go, workId }: Props) {
     if (authState === 'ready' && idToken) void load(idToken);
   }, [authState, idToken, workId]);
 
+  const saveTitle = async () => {
+    if (!detail || !idToken) return;
+    setRenameSaving(true);
+    setRenameError('');
+    try {
+      const title = await renameWork(detail.workId, renameText.trim(), detail.title, idToken);
+      setDetail({ ...detail, title });
+      recipeSession.rename(detail.workId, title);
+      setRenaming(false);
+    } catch (e) {
+      if (e instanceof TokenExpiredError) { handleTokenExpired(); return; }
+      if (e instanceof WorkTitleConflictError) {
+        setDetail({ ...detail, title: e.currentTitle });
+        setRenameError(`ほかで題名が「${e.currentTitle}」に変わっていました。確かめてからもう一度保存してください。`);
+      } else {
+        setRenameError(e instanceof Error ? e.message : '題名を変えられませんでした');
+      }
+    } finally {
+      setRenameSaving(false);
+    }
+  };
+
   return (
     <div className={styles.root}>
       <header className={styles.header}>
@@ -280,6 +309,39 @@ export default function WorkDetailScreen({ go, workId }: Props) {
                 <img src={detail.photoUrl} alt="" className={styles.summaryPhoto} loading="lazy" />
               )}
               <dl className={styles.summaryList}>
+                <dt>題名</dt>
+                <dd>
+                  {!renaming ? (
+                    <span className={styles.titleRow}>
+                      <span>{detail.title || '—'}</span>
+                      {canCorrect && (
+                        <button
+                          type="button"
+                          className={styles.titleEditBtn}
+                          onClick={() => { setRenameText(detail.title); setRenameError(''); setRenaming(true); }}
+                        >✏️ 変える</button>
+                      )}
+                    </span>
+                  ) : (
+                    <span className={styles.titleEdit}>
+                      <input
+                        className={styles.titleInput}
+                        value={renameText}
+                        maxLength={100}
+                        onChange={(e) => setRenameText(e.target.value)}
+                        aria-label="新しい題名"
+                        autoFocus
+                      />
+                      <span className={styles.titleRow}>
+                        <button type="button" className={styles.titleSaveBtn} disabled={renameSaving || !renameText.trim() || renameText.trim() === detail.title} onClick={saveTitle}>
+                          {renameSaving ? '保存中…' : '保存'}
+                        </button>
+                        <button type="button" className={styles.titleEditBtn} disabled={renameSaving} onClick={() => setRenaming(false)}>やめる</button>
+                      </span>
+                      {renameError && <span className={styles.errorText}>{renameError}</span>}
+                    </span>
+                  )}
+                </dd>
                 <dt>種別</dt> <dd>{detail.type || '—'}</dd>
                 <dt>開始日</dt> <dd>{detail.startDate.slice(0, 16).replace('T', ' ')}</dd>
                 <dt>最終更新</dt> <dd>{detail.lastUpdated.slice(0, 16).replace('T', ' ')}</dd>

@@ -1,4 +1,4 @@
-import { WORK_SUBMIT_URL, WORK_DETAIL_URL, WORK_SEARCH_URL, workEntryVoidUrl, workEntryCorrectUrl } from '../config';
+import { WORK_SUBMIT_URL, WORK_DETAIL_URL, WORK_SEARCH_URL, workEntryVoidUrl, workEntryCorrectUrl, workTitleUrl } from '../config';
 import type {
   WorkDetail, WorkDetailSuccess, WorkSubmitPayload, WorkSubmitSuccess, WorkSubmitError,
   WorkSearchParams, WorkSearchSuccess,
@@ -265,4 +265,38 @@ export async function searchWorkLogs(params: WorkSearchParams, idToken: string):
   }
 
   return json;
+}
+
+// 作業の題名を変える（作業マスターと D1）。expectedTitle は画面で見ていた題名。違っていれば currentTitle 付きでエラー
+export class WorkTitleConflictError extends Error {
+  readonly currentTitle: string;
+  constructor(message: string, currentTitle: string) {
+    super(message);
+    this.currentTitle = currentTitle;
+    this.name = 'WorkTitleConflictError';
+  }
+}
+export async function renameWork(workId: string, title: string, expectedTitle: string, idToken: string): Promise<string> {
+  let res: Response;
+  try {
+    res = await fetch(workTitleUrl(workId), {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${idToken}` },
+      body: JSON.stringify({ title, expectedTitle }),
+    });
+  } catch {
+    throw new NetworkUnknownError();
+  }
+  if (res.status === 401) throw new TokenExpiredError('ログインセッションが切れました。再度ログインしてください。');
+  let json: { status: string; title?: string; code?: string; message?: string; currentTitle?: string };
+  try {
+    json = await res.json();
+  } catch {
+    throw new Error(`サーバーエラー (HTTP ${res.status})`);
+  }
+  if (json.status !== 'success') {
+    if (json.code === 'TITLE_CONFLICT') throw new WorkTitleConflictError(json.message || '他の変更と競合しました', json.currentTitle ?? '');
+    throw new Error(json.message || '題名を変えられませんでした');
+  }
+  return json.title ?? title;
 }

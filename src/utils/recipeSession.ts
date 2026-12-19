@@ -20,6 +20,10 @@ export const recipeSession = {
   setView: (v: RecipeView) => { view = v; },
   setOrder: (o: { workId: string; title: string }[]) => { order = o; },
   markWritten: (workId: string) => { written.add(workId); },
+  rename: (workId: string, title: string) => {
+    cachedItems = cachedItems?.map((x) => (x.workId === workId ? { ...x, title } : x)) ?? null;
+    order = order.map((x) => (x.workId === workId ? { ...x, title } : x));
+  },
   isWritten: (workId: string) => written.has(workId),
   setBackTo: (to: 'processing' | 'zukan') => { backTo = to; },
   backTo: () => backTo,
