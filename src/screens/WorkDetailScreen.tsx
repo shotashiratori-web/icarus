@@ -17,7 +17,8 @@ import { diffByKeys, rebaseByKeys } from '../utils/editCore';
 import { fetchWorkEntryCorrections } from '../api/workCorrectionsApi';
 import styles from './WorkDetailScreen.module.css';
 
-type Props = { go: (s: Screen) => void; workId: string };
+// from: 食材図鑑・レシピ集など、来た画面へ「←」で戻る（無ければ加工一覧）
+type Props = { go: (s: Screen) => void; workId: string; from?: Screen };
 
 // Work Log Staff Correction（2026-09-27）: 訂正は active staff、無効化は admin のまま。
 // サーバーの Correction 契約（Sheets 正本・expected old value・訂正履歴タブ）は変えず、
@@ -41,7 +42,7 @@ function toHistoryItems(items: Awaited<ReturnType<typeof fetchWorkEntryCorrectio
 }
 type LoadState = 'loading' | 'ready' | 'error' | 'notFound';
 
-export default function WorkDetailScreen({ go, workId }: Props) {
+export default function WorkDetailScreen({ go, workId, from }: Props) {
   const { idToken, authState, staffMe, signInContainerRef, handleTokenExpired } = useAuth();
   const [detail, setDetail] = useState<WorkDetail | null>(null);
   const [state, setState] = useState<LoadState>('loading');
@@ -269,7 +270,7 @@ export default function WorkDetailScreen({ go, workId }: Props) {
   return (
     <div className={styles.root}>
       <header className={styles.header}>
-        <button className={styles.back} onClick={() => go({ name: 'processing' })}>← 一覧</button>
+        <button className={styles.back} onClick={() => go(from ?? { name: 'processing' })}>{from ? '← 戻る' : '← 一覧'}</button>
         <span className={styles.title}>{detail?.title || '作業詳細'}</span>
         <HomeButton go={go} />
       </header>

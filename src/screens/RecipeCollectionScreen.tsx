@@ -3,7 +3,7 @@
 // 保存先は増やさず、/work/search（最大 50 件ずつ）を組み合わせて作る。icarus_work_log_recipe_field_design.md v4
 import { useEffect, useMemo, useState } from 'react';
 import { useAuth } from '../context/AuthContext';
-import { searchWorkLogs } from '../api/workApi';
+import { searchAllWorkLogs } from '../utils/workSearchAll';
 import { TokenExpiredError } from '../api/icarusApi';
 import { RECIPE_HEADING } from '../utils/recipeContent';
 import { GENRE_LINE_PREFIX, GENRE_NAMES, autoGenre } from '../utils/recipeGenre';
@@ -11,7 +11,7 @@ import { recipeSession } from '../utils/recipeSession';
 import { groupByProduct } from '../utils/recipeGroup';
 import { compareKana } from '../utils/kanaSort';
 import type { RecipeSort } from '../utils/recipeSession';
-import type { WorkSearchItem, WorkSearchParams } from '../types/workLog';
+import type { WorkSearchItem } from '../types/workLog';
 import type { Screen } from '../App';
 import styles from './RecipeCollectionScreen.module.css';
 
@@ -25,16 +25,6 @@ export interface CollectionItem {
   genreIsAuto: boolean;
   hasRecipe: boolean;
   photoUrl: string; // 加工一覧と同じ代表写真（最新の写真）
-}
-
-async function searchAll(idToken: string, params: Omit<WorkSearchParams, 'limit' | 'offset'>): Promise<WorkSearchItem[]> {
-  const out: WorkSearchItem[] = [];
-  for (let offset = 0; offset < 2000; offset += 50) {
-    const r = await searchWorkLogs({ ...params, limit: 50, offset }, idToken);
-    out.push(...r.items);
-    if (!r.hasMore || r.items.length === 0) break;
-  }
-  return out;
 }
 
 export function buildCollection(works: WorkSearchItem[], withRecipe: Set<string>, explicit: Map<string, string>): CollectionItem[] {
@@ -79,9 +69,9 @@ export default function RecipeCollectionScreen({ go }: { go: (s: Screen) => void
     (async () => {
       try {
         const [works, recipes, ...byGenre] = await Promise.all([
-          searchAll(idToken, {}),
-          searchAll(idToken, { query: RECIPE_HEADING }),
-          ...GENRE_NAMES.map((g) => searchAll(idToken, { query: `${GENRE_LINE_PREFIX}${g}` })),
+          searchAllWorkLogs(idToken, {}),
+          searchAllWorkLogs(idToken, { query: RECIPE_HEADING }),
+          ...GENRE_NAMES.map((g) => searchAllWorkLogs(idToken, { query: `${GENRE_LINE_PREFIX}${g}` })),
         ]);
         const explicit = new Map<string, string>();
         GENRE_NAMES.forEach((g, i) => byGenre[i].forEach((w) => { if (!explicit.has(w.workId)) explicit.set(w.workId, g); }));
@@ -218,7 +208,7 @@ function Row({ x, showGenre, go, write }: {
 }) {
   return (
     <li className={styles.row}>
-      <button className={styles.item} onClick={() => go({ name: 'workDetail', workId: x.workId })}>
+      <button className={styles.item} onClick={() => go({ name: 'workDetail', workId: x.workId, from: { name: 'recipeCollection' } })}>
         <Thumb url={x.photoUrl} />
         <span className={styles.itemBody}>
           <span className={styles.itemTitle}>{x.title}</span>

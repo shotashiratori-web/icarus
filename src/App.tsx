@@ -68,7 +68,7 @@ export type Screen =
   | { name: 'pendingList' }
   | { name: 'field' }
   | { name: 'processing' }
-  | { name: 'workDetail'; workId: string }
+  | { name: 'workDetail'; workId: string; from?: Screen }
   | { name: 'workForm'; mode: 'create'; draftRequestId?: string }
   | { name: 'workForm'; mode: 'append'; workId: string; workTitle?: string; draftRequestId?: string; fromRecipes?: boolean }
   // 作業ログの棚卸しモード（写真をまとめて選び、1 枚 = 1 作業として登録）
@@ -218,7 +218,7 @@ function AppRoutes() {
   if (screen.name === 'pendingList') return <PendingListScreen go={go} />;
   if (screen.name === 'field')      return <FieldScreen go={go} />;
   if (screen.name === 'processing') return <ProcessingScreen go={go} />;
-  if (screen.name === 'workDetail') return <WorkDetailScreen go={go} workId={screen.workId} />;
+  if (screen.name === 'workDetail') return <WorkDetailScreen go={go} workId={screen.workId} from={screen.from} />;
   if (screen.name === 'workForm')   return (
     <WorkFormScreen
       key={`${screen.mode}:${screen.mode === 'append' ? screen.workId : ''}:${screen.draftRequestId ?? ''}`}

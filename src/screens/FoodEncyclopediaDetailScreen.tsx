@@ -9,6 +9,7 @@ import { TokenExpiredError } from '../api/icarusApi';
 import { useAuth } from '../context/AuthContext';
 import type { FieldFoodDetailSuccess, FieldFoodListItem } from '../types/fieldFood';
 import type { FoodEntity } from '../types/knowledge';
+import FoodRecipes from '../components/FoodRecipes';
 import type { Screen } from '../App';
 import HomeButton from '../components/HomeButton';
 import Lightbox from '../components/Lightbox';
@@ -376,6 +377,9 @@ export default function FoodEncyclopediaDetailScreen({ go, foodName }: Props) {
                 </div>
               )}
             </section>
+
+            {/* この食材が出てくるレシピ（作業ログ）へ飛ぶ */}
+            <FoodRecipes foodName={detail.food.foodName} aliases={resolvedFood?.aliases ?? []} go={go} />
 
             {/* 観察日の分布 */}
             {detail.observedDates.length > 0 && (
