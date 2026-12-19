@@ -8,7 +8,7 @@ import { TokenExpiredError } from '../api/icarusApi';
 import { RECIPE_HEADING } from '../utils/recipeContent';
 import { GENRE_LINE_PREFIX, GENRE_NAMES, autoGenre } from '../utils/recipeGenre';
 import { recipeSession } from '../utils/recipeSession';
-import { groupByProduct, relatedLabel } from '../utils/recipeGroup';
+import { groupByProduct, productKey } from '../utils/recipeGroup';
 import { compareKana } from '../utils/kanaSort';
 import type { RecipeSort } from '../utils/recipeSession';
 import type { WorkSearchItem } from '../types/workLog';
@@ -109,8 +109,9 @@ export default function RecipeCollectionScreen({ go }: { go: (s: Screen) => void
   useEffect(() => { recipeSession.setView({ genre, missingOnly, filter, sort }); }, [genre, missingOnly, filter, sort]);
   useEffect(() => { recipeSession.setOrder(shown.map((x) => ({ workId: x.workId, title: x.title }))); }, [shown]);
 
-  // 関連する加工品（同じ素材: きのこピクルス・きのこピクルス汁 など）を 1 つにまとめる。表示だけ
-  const groups = useMemo(() => groupByProduct(shown), [shown]);
+  // 加工品ごと: 同じ加工品（名前の数字・％を除くと同じ。仕込みの回違い）だけを 1 つにまとめる。表示だけ。
+  // 副産物など関連する加工品のまとめは、ユーザーが自分で決める（素材での自動まとめは 2026-12-20 にやめた）
+  const groups = useMemo(() => groupByProduct(shown, productKey), [shown]);
 
   const write = (x: CollectionItem) =>
     go({ name: 'workForm', mode: 'append', workId: x.workId, workTitle: x.title, fromRecipes: true });
@@ -168,10 +169,10 @@ export default function RecipeCollectionScreen({ go }: { go: (s: Screen) => void
                     <button className={styles.item} onClick={() => toggleGroup(g.key)} aria-expanded={open}>
                       <Thumb url={head.photoUrl} />
                       <span className={styles.itemBody}>
-                        <span className={styles.itemTitle}>{relatedLabel(head.title)} <span className={styles.groupCount}>（{g.items.length}）</span></span>
+                        <span className={styles.itemTitle}>{head.title}</span>
                         <span className={styles.itemMeta}>
                           {!genre && <span className={styles.genre}>{head.genre}</span>}
-                          <span className={styles.groupNames}>{g.items.map((x) => x.title).join('・')}</span>
+                          <span className={styles.badgeCount}>{g.items.length} 回</span>
                           <span className={recipeCount > 0 ? styles.badgeOk : styles.badgeMissing}>
                             {recipeCount > 0 ? `レシピ ${recipeCount}/${g.items.length}` : '未記入'}
                           </span>
@@ -189,7 +190,7 @@ export default function RecipeCollectionScreen({ go }: { go: (s: Screen) => void
                 );
               })}
             </ul>
-            <p className={styles.note}>ジャンルは作業名から自動で分けています。違う時は、レシピを入れる時にジャンルを選び直すと、ここに反映されます（✓ は選んだジャンル）。✏️ から書くと、送った後そのまま次の作業へ進めます。関連する加工品（同じ素材のもの。例: きのこピクルス・きのこピクルス汁）は 1 つにまとめ、押すと開きます。</p>
+            <p className={styles.note}>ジャンルは作業名から自動で分けています。違う時は、レシピを入れる時にジャンルを選び直すと、ここに反映されます（✓ は選んだジャンル）。✏️ から書くと、送った後そのまま次の作業へ進めます。同じ加工品（名前の数字・％を除くと同じ）は 1 つにまとめ、押すと各回が開きます。</p>
           </>
         )}
       </main>
