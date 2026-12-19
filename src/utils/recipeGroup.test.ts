@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest';
-import { productKey, groupByProduct } from './recipeGroup';
+import { productKey, groupByProduct, relatedKey, relatedLabel } from './recipeGroup';
 
 describe('productKey', () => {
   it('ignores numbers, %, amounts and brackets', () => {
@@ -16,9 +16,27 @@ describe('productKey', () => {
   });
 });
 
+describe('relatedKey', () => {
+  it('groups related products by their ingredient', () => {
+    const same = (a: string, b: string) => expect(relatedKey(a)).toBe(relatedKey(b));
+    same('きのこピクルス', 'きのこピクルス汁');
+    same('コリアンダーシードピクルス', 'コリアンダー実ピクルス');
+    same('大根おろしピクルス', '大根ピクルス');
+    same('きゅうりの花ピクルス', '発酵きゅうり');
+    same('フェンネル根ピクルス', 'フェンネルの花ピクルス');
+    same('赤しそ塩漬け', '赤紫蘇パウダー');
+    same('ハマナス塩麹', 'ハマナス梅酢');
+    expect(relatedLabel('きのこピクルス汁')).toBe('きのこ');
+  });
+  it('keeps different ingredients apart', () => {
+    expect(relatedKey('大根ピクルス')).not.toBe(relatedKey('黒大根佃煮'));
+    expect(relatedKey('塩麹')).not.toBe(relatedKey('塩みかん'));
+  });
+});
+
 describe('groupByProduct', () => {
   it('groups in first-seen order', () => {
-    const g = groupByProduct([{ title: '塩麹' }, { title: 'カシスジャム' }, { title: '塩麹 2' }]);
-    expect(g.map((x) => [x.key, x.items.length])).toEqual([['塩麹', 2], ['カシスジャム', 1]]);
+    const g = groupByProduct([{ title: 'きのこピクルス' }, { title: 'カシスジャム' }, { title: 'きのこピクルス汁' }]);
+    expect(g.map((x) => x.items.length)).toEqual([2, 1]);
   });
 });

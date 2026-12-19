@@ -53,3 +53,5 @@
 .chevron { flex-shrink:0; font-size:var(--font-size-xs); color:var(--color-text-sub); }
 
 .sortRow { display:flex; align-items:center; gap:var(--space-2); font-size:var(--font-size-sm); color:var(--color-text-sub); }
+.groupCount { font-weight:400; color:var(--color-text-sub); font-size:var(--font-size-sm); }
+.groupNames { flex-basis:100%; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
