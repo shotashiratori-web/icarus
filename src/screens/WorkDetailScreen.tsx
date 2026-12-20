@@ -349,7 +349,7 @@ export default function WorkDetailScreen({ go, workId, from }: Props) {
               </dl>
               <button
                 className={styles.addBtn}
-                onClick={() => go({ name: 'workForm', mode: 'append', workId: detail.workId, workTitle: detail.title })}
+                onClick={() => go({ name: 'workForm', mode: 'append', workId: detail.workId, workTitle: detail.title, fromRecipes: from?.name === 'recipeCollection' })}
               >
                 ＋ この作業に記録を追加
               </button>

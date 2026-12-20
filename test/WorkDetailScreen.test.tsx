@@ -104,3 +104,24 @@ describe('WorkDetailScreen Lightbox回帰', () => {
     expect(screen.queryByText('仕込み開始')).not.toBeInTheDocument();
   });
 });
+
+// レシピ集から開いた作業詳細で「記録を追加」→ 送った後に次のレシピへ進めるよう fromRecipes を渡す
+describe('WorkDetailScreen: レシピ集から', () => {
+  beforeEach(() => { fetchWorkDetail.mockReset(); });
+
+  it('レシピ集から開いた時だけ fromRecipes 付きで追記へ進む', async () => {
+    fetchWorkDetail.mockResolvedValue(workDetail());
+    const go = vi.fn();
+    render(<WorkDetailScreen go={go} workId="w1" from={{ name: 'recipeCollection' }} />);
+    fireEvent.click(await screen.findByRole('button', { name: /この作業に記録を追加/ }));
+    expect(go).toHaveBeenCalledWith(expect.objectContaining({ name: 'workForm', workId: 'w1', fromRecipes: true }));
+  });
+
+  it('ほかから開いた時は今まで通り', async () => {
+    fetchWorkDetail.mockResolvedValue(workDetail());
+    const go = vi.fn();
+    render(<WorkDetailScreen go={go} workId="w1" />);
+    fireEvent.click(await screen.findByRole('button', { name: /この作業に記録を追加/ }));
+    expect(go).toHaveBeenCalledWith(expect.objectContaining({ name: 'workForm', workId: 'w1', fromRecipes: false }));
+  });
+});
