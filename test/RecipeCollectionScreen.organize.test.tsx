@@ -32,5 +32,19 @@ describe('RecipeCollectionScreen: 整理する', () => {
     expect(await screen.findByText('「きのこピクルス」の下に 1 件まとめました')).toBeInTheDocument();
     expect(screen.getByText('まとめ 1')).toBeInTheDocument();
     expect(screen.getByText(/↳ きのこピクルス汁/)).toBeInTheDocument();
+    // まとめた子は記入済み扱い
+    expect(screen.getByText('まとめ済み')).toBeInTheDocument();
+    expect(screen.getByText(/レシピ未記入だけ（2）/)).toBeInTheDocument();
+  });
+
+  it('まとめた子は「未記入だけ」に出ない', async () => {
+    searchAllWorkLogs.mockImplementation(async (_t: string, p: { query?: string }) => (p.query ? [] : WORKS));
+    loadParents.mockResolvedValue(new Map([['20261219-002', '20261215-001']]));
+    render(<RecipeCollectionScreen go={vi.fn()} />);
+
+    const box = await screen.findByLabelText(/レシピ未記入だけ（2）/);
+    fireEvent.click(box);
+    expect(screen.queryByText(/きのこピクルス汁/)).not.toBeInTheDocument();
+    expect(screen.getByText('カシスジャム')).toBeInTheDocument();
   });
 });

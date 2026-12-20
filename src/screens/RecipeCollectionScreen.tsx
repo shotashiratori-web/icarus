@@ -26,6 +26,7 @@ export interface CollectionItem {
   genre: string;
   genreIsAuto: boolean;
   hasRecipe: boolean;
+  linked?: boolean; // 「整理する」でまとめ先の下に入れた（レシピが無くても記入済みとして数える）
   photoUrl: string; // 加工一覧と同じ代表写真（最新の写真）
 }
 
@@ -74,8 +75,12 @@ export default function RecipeCollectionScreen({ go }: { go: (s: Screen) => void
     return next;
   });
 
-  // 送ったばかりの作業は、検索に出る前でも「レシピあり」にする
-  const items = useMemo(() => loaded?.map((x) => (recipeSession.isWritten(x.workId) ? { ...x, hasRecipe: true } : x)) ?? null, [loaded]);
+  // 送ったばかりの作業は、検索に出る前でも「レシピあり」にする。まとめた子は「まとめ済み」（記入済み扱い）
+  const items = useMemo(() => loaded?.map((x) => ({
+    ...x,
+    hasRecipe: x.hasRecipe || recipeSession.isWritten(x.workId),
+    linked: parents.has(x.workId),
+  })) ?? null, [loaded, parents]);
 
   useEffect(() => {
     if (!idToken) return;
@@ -124,7 +129,7 @@ export default function RecipeCollectionScreen({ go }: { go: (s: Screen) => void
     for (const x of items ?? []) {
       const c = m.get(x.genre) ?? { all: 0, missing: 0 };
       c.all += 1;
-      if (!x.hasRecipe) c.missing += 1;
+      if (!isDone(x)) c.missing += 1;
       m.set(x.genre, c);
     }
     return m;
@@ -133,7 +138,7 @@ export default function RecipeCollectionScreen({ go }: { go: (s: Screen) => void
   const shown = useMemo(() => {
     const words = filter.trim().toLowerCase().split(/\s+/).filter(Boolean);
     const list = (items ?? []).filter((x) =>
-      (!genre || x.genre === genre) && (!missingOnly || !x.hasRecipe) && words.every((w) => x.title.toLowerCase().includes(w)));
+      (!genre || x.genre === genre) && (!missingOnly || !isDone(x)) && words.every((w) => x.title.toLowerCase().includes(w)));
     // 50音順: 名前の読みの順、同じ名前の中は新しい順（items は新しい順に並んでいる）
     return sort === 'kana' ? [...list].sort((a, b) => compareKana(a.title, b.title)) : list;
   }, [items, genre, missingOnly, filter, sort]);
@@ -213,7 +218,7 @@ export default function RecipeCollectionScreen({ go }: { go: (s: Screen) => void
     go({ name: 'workForm', mode: 'append', workId: x.workId, workTitle: x.title, fromRecipes: true });
 
   const total = items?.length ?? 0;
-  const missingTotal = (items ?? []).filter((x) => !x.hasRecipe).length;
+  const missingTotal = (items ?? []).filter((x) => !isDone(x)).length;
 
   return (
     <div className={styles.root}>
@@ -328,6 +333,9 @@ export default function RecipeCollectionScreen({ go }: { go: (s: Screen) => void
   );
 }
 
+// 記入済み: レシピがある、または「整理する」でまとめた
+function isDone(x: CollectionItem): boolean { return x.hasRecipe || !!x.linked; }
+
 function Thumb({ url }: { url: string }) {
   return url
     ? <img src={url} alt="" className={styles.photo} loading="lazy" />
@@ -353,7 +361,7 @@ function Row({ x, showGenre, go, write, organizing, selected, toggleSelect, isCh
           <span className={styles.itemTitle}>{isChild ? '↳ ' : ''}{x.title}</span>
           <span className={styles.itemMeta}>
             {showGenre && <span className={styles.genre}>{x.genre}{x.genreIsAuto ? '' : ' ✓'}</span>}
-            <span className={x.hasRecipe ? styles.badgeOk : styles.badgeMissing}>{x.hasRecipe ? 'レシピあり' : '未記入'}</span>
+            <span className={isDone(x) ? styles.badgeOk : styles.badgeMissing}>{x.hasRecipe ? 'レシピあり' : x.linked ? 'まとめ済み' : '未記入'}</span>
             <span>{x.updated.slice(0, 10).replace(/-/g, '/')}</span>
           </span>
         </span>
