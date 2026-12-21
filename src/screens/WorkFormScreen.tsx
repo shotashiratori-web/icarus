@@ -11,6 +11,7 @@ import { composeWorkContent, emptyRecipe, formatRecipe, normalizeRecipeData, par
 import RecipeEditor from '../components/RecipeEditor';
 import { autoGenre } from '../utils/recipeGenre';
 import { recipeSession } from '../utils/recipeSession';
+import { draftFromEntries } from '../utils/recipeDrafts';
 import { recipesOf } from '../components/RecipePicker';
 import { fetchWorkDetail } from '../api/workApi';
 import Lightbox from '../components/Lightbox';
@@ -94,6 +95,9 @@ export default function WorkFormScreen({ go, mode, workId, workTitle, draftReque
   const [workPhotos, setWorkPhotos] = useState<WorkPhoto[]>([]);
   const [photoIndex, setPhotoIndex] = useState<number | null>(null);
   const prefillTriedRef = useRef(false);
+  const [fromOldLog, setFromOldLog] = useState(false);
+  const recipeRef = useRef(recipe); // 読み込みの間に打ち始めていたら下書きで上書きしない
+  recipeRef.current = recipe;
   const prefilledRef = useRef<RecipeData | null>(null); // 入れたまま何も変えていなければ下書きにしない
   useEffect(() => {
     if (mode !== 'append' || !workId || !idToken || prefillTriedRef.current) return;
@@ -103,7 +107,14 @@ export default function WorkFormScreen({ go, mode, workId, workTitle, draftReque
         setWorkPhotos(detail.photos ?? []);
         if (!fromRecipes || draftRequestId) return;
         const latest = recipesOf(detail)[0];
-        if (!latest) return;
+        if (!latest) {
+          // まだレシピが無い作業: 昔の記録から起こした下書きがあれば入れる（そのまま保存しても送る）
+          const draft = draftFromEntries(detail.entries ?? []);
+          if (!draft || !recipeIsEmpty(recipeRef.current)) return;
+          setRecipe(draft);
+          setFromOldLog(true);
+          return;
+        }
         const r = parseRecipe(latest.text);
         setRecipe((cur) => {
           if (!recipeIsEmpty(cur)) return cur;
@@ -283,6 +294,7 @@ export default function WorkFormScreen({ go, mode, workId, workTitle, draftReque
 
         <main className={styles.formMain}>
           {flash && <p className={styles.flash}>{flash}</p>}
+          {fromOldLog && <p className={styles.flash}>📜 昔の記録から作った下書きを入れました。確かめて、直してから保存してください</p>}
           {workPhotos.length > 0 && (
             <div className={styles.fieldLabel}>
               この作業の写真（{workPhotos.length}）

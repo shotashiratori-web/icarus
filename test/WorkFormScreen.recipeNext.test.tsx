@@ -50,4 +50,25 @@ describe('WorkFormScreen: レシピ集から続けて書く', () => {
     fireEvent.click(screen.getByRole('button', { name: '保存してレシピ集へ' }));
     await waitFor(() => expect(go).toHaveBeenCalledWith({ name: 'recipeCollection' }));
   });
+
+  it('レシピが無い昔の作業は、昔の記録から起こした下書きが入り、そのまま保存しても送る', async () => {
+    fetchWorkDetail.mockResolvedValue({ workId: '20260722-002', title: 'トマトケチャップ', photos: [], entries: [
+      { datetime: '2026-07-22T10:00', content: 'トマト\n塩麹\nバター\n\nシノワで濾す', photoUrl: '', caption: '', sheetRow: 5 },
+    ] });
+    recipeSession.setOrder([{ workId: '20260722-002', title: 'トマトケチャップ' }, { workId: 'b', title: 'カシスジャム' }]);
+    const go = vi.fn();
+    render(<WorkFormScreen go={go} mode="append" workId="20260722-002" workTitle="トマトケチャップ" fromRecipes />);
+    expect(await screen.findByText(/昔の記録から作った下書き/)).toBeInTheDocument();
+    expect((screen.getByLabelText('材料') as HTMLTextAreaElement).value).toContain('塩麹');
+    fireEvent.click(screen.getByRole('button', { name: /保存して次へ/ }));
+    await waitFor(() => expect(go).toHaveBeenCalledWith(expect.objectContaining({ workId: 'b' })));
+    expect(submitWithFallback).toHaveBeenCalledTimes(1);
+  });
+
+  it('下書きの無い作業には何も入れない', async () => {
+    render(<WorkFormScreen go={vi.fn()} mode="append" workId="a" workTitle="塩麹" fromRecipes />);
+    await waitFor(() => expect(fetchWorkDetail).toHaveBeenCalled());
+    expect(screen.queryByText(/昔の記録から作った下書き/)).not.toBeInTheDocument();
+    expect((screen.getByLabelText('材料') as HTMLTextAreaElement).value).toBe('');
+  });
 });
