@@ -12,8 +12,8 @@ const { saveWorkLogDraft, loadWorkLogDraft, clearWorkLogDraft } = vi.hoisted(() 
 vi.mock('../src/db/localDB', () => ({ saveWorkLogDraft, loadWorkLogDraft, clearWorkLogDraft }));
 const { submitWithFallback } = vi.hoisted(() => ({ submitWithFallback: vi.fn() }));
 vi.mock('../src/submission/orchestrator', () => ({ submitWithFallback }));
-const { fetchWorkDetail } = vi.hoisted(() => ({ fetchWorkDetail: vi.fn() }));
-vi.mock('../src/api/workApi', async (orig) => ({ ...(await orig<object>()), fetchWorkDetail }));
+const { fetchWorkDetail, renameWork } = vi.hoisted(() => ({ fetchWorkDetail: vi.fn(), renameWork: vi.fn() }));
+vi.mock('../src/api/workApi', async (orig) => ({ ...(await orig<object>()), fetchWorkDetail, renameWork }));
 
 describe('WorkFormScreen: レシピ集から続けて書く', () => {
   beforeEach(() => {
@@ -70,5 +70,18 @@ describe('WorkFormScreen: レシピ集から続けて書く', () => {
     await waitFor(() => expect(fetchWorkDetail).toHaveBeenCalled());
     expect(screen.queryByText(/昔の記録から作った下書き/)).not.toBeInTheDocument();
     expect((screen.getByLabelText('材料') as HTMLTextAreaElement).value).toBe('');
+  });
+
+  it('書く画面で題名を変えると、見出しと保存の一言も新しい題名になる', async () => {
+    renameWork.mockReset().mockResolvedValue('塩こうじ');
+    const go = vi.fn();
+    render(<WorkFormScreen go={go} mode="append" workId="a" workTitle="塩麹" fromRecipes />);
+    fireEvent.click(screen.getByRole('button', { name: /題名を変える/ }));
+    fireEvent.change(screen.getByLabelText('新しい題名'), { target: { value: '塩こうじ' } });
+    fireEvent.click(screen.getByRole('button', { name: '題名を保存' }));
+    await waitFor(() => expect(renameWork).toHaveBeenCalledWith('a', '塩こうじ', '塩麹', 'test-token'));
+    expect(await screen.findByText('記録を追加: 塩こうじ')).toBeInTheDocument();
+    fireEvent.click(screen.getByRole('button', { name: 'とばして次へ' }));
+    expect(recipeSession.takeFlash()).toContain('塩こうじ');
   });
 });

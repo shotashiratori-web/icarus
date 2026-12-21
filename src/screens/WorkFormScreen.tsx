@@ -12,6 +12,7 @@ import RecipeEditor from '../components/RecipeEditor';
 import { autoGenre } from '../utils/recipeGenre';
 import { recipeSession } from '../utils/recipeSession';
 import { draftFromEntries } from '../utils/recipeDrafts';
+import WorkTitleEditor from '../components/WorkTitleEditor';
 import { recipesOf } from '../components/RecipePicker';
 import { fetchWorkDetail } from '../api/workApi';
 import Lightbox from '../components/Lightbox';
@@ -41,7 +42,8 @@ type Props = {
   fromRecipes?: boolean;
 };
 
-export default function WorkFormScreen({ go, mode, workId, workTitle, draftRequestId, fromRecipes }: Props) {
+export default function WorkFormScreen({ go, mode, workId, workTitle: initialWorkTitle, draftRequestId, fromRecipes }: Props) {
+  const [workTitle, setWorkTitle] = useState(initialWorkTitle); // この画面で題名を変えたら、見出し・保存の一言にもすぐ出す
   const { idToken, userEmail, authState, signInContainerRef, handleTokenExpired } = useAuth();
   const [phase, setPhase] = useState<Phase>('form');
 
@@ -294,6 +296,7 @@ export default function WorkFormScreen({ go, mode, workId, workTitle, draftReque
 
         <main className={styles.formMain}>
           {flash && <p className={styles.flash}>{flash}</p>}
+          {mode === 'append' && workId && <WorkTitleEditor workId={workId} title={workTitle ?? ''} onRenamed={setWorkTitle} />}
           {fromOldLog && <p className={styles.flash}>📜 昔の記録から作った下書きを入れました。確かめて、直してから保存してください</p>}
           {workPhotos.length > 0 && (
             <div className={styles.fieldLabel}>
